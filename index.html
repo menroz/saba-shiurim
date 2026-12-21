@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>שיעורי תורה — סבא</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#F4F1EA;--card:#FFFFFF;--ink:#1C2230;--ink-soft:#4A5467;--line:#E3DFD4;--brand:#1E5A9C;--accent:#C8862B;--shadow:0 6px 20px rgba(28,34,48,.08);--radius:22px;--tap:#eaf2fb}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;padding:0;height:100%}
+  body{font-family:"Rubik",system-ui,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:20px;line-height:1.35}
+  a.cardlink{text-decoration:none;color:inherit;display:block}
+  button{font-family:inherit}
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:16px 24px 4px}
+  .brandmark{display:flex;align-items:center;gap:12px;font-weight:700;font-size:22px;color:var(--ink-soft)}
+  .brandmark .dot{width:14px;height:14px;border-radius:50%;background:var(--brand)}
+  .gear{width:52px;height:52px;border-radius:15px;border:2px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--ink-soft);cursor:pointer}
+  .gear svg{width:25px;height:25px}
+  .wrap{width:100%;max-width:1480px;margin:0 auto;padding:12px 24px 30px;display:flex;flex-direction:column;gap:20px}
+  .col{display:flex;flex-direction:column;gap:20px;min-width:0}
+  .talk{display:flex;align-items:center;gap:20px;width:100%;background:linear-gradient(180deg,#fff,#FBF6EC);border:2.5px solid var(--accent);border-radius:var(--radius);padding:22px 26px;box-shadow:var(--shadow);cursor:pointer;text-align:right}
+  .talk .mic{flex:0 0 auto;width:72px;height:72px;border-radius:50%;background:var(--accent);display:grid;place-items:center;box-shadow:0 4px 14px rgba(200,134,43,.45)}
+  .talk .mic svg{width:36px;height:36px;color:#fff}
+  .talk .t1{font-size:29px;font-weight:800}
+  .talk .t2{font-size:18px;color:var(--ink-soft);margin-top:3px}
+  .section-title{font-size:21px;font-weight:600;color:var(--ink-soft);margin:2px 2px -6px}
+  .entry{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .entry .btn{background:var(--brand);color:#fff;border:none;border-radius:var(--radius);padding:24px 16px;font-size:27px;font-weight:700;box-shadow:var(--shadow);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:14px;min-height:92px;width:100%}
+  .entry .btn.alt{background:#2C3850}
+  .entry .btn svg{width:32px;height:32px;opacity:.95}
+  .resume{display:flex;align-items:center;gap:18px;background:var(--card);border:2px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);cursor:pointer}
+  .resume .thumb{flex:0 0 auto;width:150px;height:90px;border-radius:14px;background:#11161f;position:relative;overflow:hidden}
+  .resume .thumb .play{position:absolute;inset:0;display:grid;place-items:center}
+  .resume .thumb .play svg{width:40px;height:40px;color:#fff;opacity:.95}
+  .resume .meta .r1{font-size:16px;color:var(--brand);font-weight:700}
+  .resume .meta .r2{font-size:23px;font-weight:700;margin:2px 0}
+  .resume .meta .r3{font-size:17px;color:var(--ink-soft)}
+  .rabbis{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .rabbi{background:var(--card);border:2px solid var(--line);border-radius:var(--radius);padding:16px 12px;display:flex;flex-direction:column;align-items:center;gap:11px;box-shadow:var(--shadow);cursor:pointer}
+  .rabbi .ava{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;font-size:35px;font-weight:800;color:#fff}
+  .rabbi .name{font-size:21px;font-weight:700;text-align:center;line-height:1.2}
+  .topics{display:flex;flex-wrap:wrap;gap:12px}
+  .topic{background:#EEF3FA;border:2px solid #D4E2F3;color:var(--brand);border-radius:999px;padding:13px 24px;font-size:22px;font-weight:700;cursor:pointer}
+  .search{display:flex;align-items:center;gap:14px;background:var(--card);border:2px dashed var(--line);border-radius:var(--radius);padding:18px 22px;color:var(--ink-soft);font-size:22px;cursor:pointer}
+  .search svg{width:27px;height:27px}
+  .recent{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .rcard{background:var(--card);border:2px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer}
+  .rcard .th{aspect-ratio:16/9;background:#11161f;position:relative;display:grid;place-items:center}
+  .rcard .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .rcard .th svg{width:38px;height:38px;color:#fff;opacity:.95;position:relative;z-index:2;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
+  .rcard .th .src{position:absolute;z-index:2;top:8px;right:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px}
+  .rcard .info{padding:11px 14px 13px}
+  .rcard .rt{font-size:19px;font-weight:700;line-height:1.25}
+  .rcard .rr{font-size:16px;color:var(--ink-soft);margin-top:3px}
+  @media (min-aspect-ratio:1/1){
+    body{font-size:22px}
+    .wrap{display:grid;grid-template-columns:1fr 1.15fr;gap:24px;align-content:start}
+    .entry .btn{font-size:30px;min-height:104px}
+    .rabbis{grid-template-columns:repeat(4,1fr)}
+    .col-full{grid-column:1 / -1}
+    .recent{grid-template-columns:repeat(4,1fr)}
+  }
+  @media (min-aspect-ratio:1/1) and (max-width:900px){
+    .wrap{grid-template-columns:1fr 1fr}.rabbis{grid-template-columns:repeat(3,1fr)}.recent{grid-template-columns:repeat(3,1fr)}
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brandmark"><span class="dot"></span> שיעורי תורה</div>
+    <button class="gear" aria-label="הגדרות (נעול)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 8 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9 1.65 1.65 0 0 0 4.27 7.18l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.3.22.63.22.97"/></svg>
+    </button>
+  </div>
+
+  <div class="wrap">
+    <div class="col col-a">
+      <a class="cardlink" href="player.html"><div class="talk">
+        <span class="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1.8a3.2 3.2 0 0 0-3.2 3.2v6a3.2 3.2 0 0 0 6.4 0V5A3.2 3.2 0 0 0 12 1.8Z"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5V21M8.5 21h7"/></svg></span>
+        <span><div class="t1">דברו איתי</div><div class="t2">למשל: "תראה לי את הרב זמיר כהן"</div></span>
+      </div></a>
+
+      <div class="entry">
+        <a class="cardlink" href="player.html"><button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבא</button></a>
+        <a class="cardlink" href="player.html"><button class="btn alt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבתא</button></a>
+      </div>
+
+      <div class="section-title">להמשיך מאיפה שעצרת</div>
+      <a class="cardlink" href="player.html"><div class="resume">
+        <div class="thumb"><div class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
+        <div class="meta"><div class="r1">יוטיוב · נשאר 12 דקות</div><div class="r2">פרשת ויחי — אמונה וביטחון</div><div class="r3">הרב זמיר כהן</div></div>
+      </div></a>
+
+      <a class="cardlink" href="player.html"><div class="search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        חיפוש בהקלדה
+      </div></a>
+    </div>
+
+    <div class="col col-b">
+      <div class="section-title">הרבנים שלי</div>
+      <div class="rabbis" id="rabbis"></div>
+      <div class="section-title">נושאים</div>
+      <div class="topics" id="topics"></div>
+    </div>
+
+    <div class="col col-full">
+      <div class="section-title">שיעורים אחרונים</div>
+      <div class="recent" id="recent"></div>
+    </div>
+  </div>
+
+<script>
+  var RABBIS=[
+    {n:"הרב זמיר כהן",c:"#1E5A9C"},{n:"הרב יגאל כהן",c:"#2E7D4F"},
+    {n:"הרב ברוך רוזנבלום",c:"#8A4B9C"},{n:"הרב אבנר קוואס",c:"#B5532A"},
+    {n:"הרב מיכאל לסרי",c:"#2C3850"},{n:"הרב יצחק זילברשטיין",c:"#146B74"},
+    {n:"הרב אשר וייס",c:"#915C12"},{n:"הרב ליאור גלזר",c:"#4A5A2E"}
+  ];
+  function initials(name){var p=name.replace("הרב ","").split(" ");return (p[0]||"").slice(0,1)+((p[1]||"").slice(0,1));}
+  var rc=document.getElementById('rabbis');
+  RABBIS.forEach(function(r){var a=document.createElement('a');a.className='cardlink';a.href='player.html';
+    a.innerHTML='<div class="rabbi"><div class="ava" style="background:'+r.c+'">'+initials(r.n)+'</div><div class="name">'+r.n+'</div></div>';rc.appendChild(a);});
+
+  var TOPICS=["אמונה","פרשת שבוע","הלכה","חיזוק","חגים"];
+  var tc=document.getElementById('topics');
+  TOPICS.forEach(function(t){var a=document.createElement('a');a.className='cardlink';a.href='player.html';a.innerHTML='<div class="topic">'+t+'</div>';tc.appendChild(a);});
+
+  // recent lessons — real YouTube ids, with real thumbnails
+  var RECENT=[
+    {id:"x5wiwt6wkx4",t:"פרשת ויחי — אמונה וביטחון",r:"הרב זמיר כהן"},
+    {id:"4GalVpovigU",t:"להתחיל ללמוד גמרא",r:"הרב זמיר כהן"},
+    {id:"7MQOyUplKO8",t:"כוחה של תפילה",r:"הרב זמיר כהן"},
+    {id:"x5wiwt6wkx4",t:"שלום בית אמיתי",r:"הרב זמיר כהן"}
+  ];
+  var rec=document.getElementById('recent');
+  RECENT.forEach(function(x){var a=document.createElement('a');a.className='cardlink';a.href='player.html?v='+x.id;
+    a.innerHTML='<div class="rcard"><div class="th"><img src="https://i.ytimg.com/vi/'+x.id+'/hqdefault.jpg" alt="" onerror="this.style.display=\'none\'"><span class="src">יוטיוב</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>'+
+      '<div class="info"><div class="rt">'+x.t+'</div><div class="rr">'+x.r+'</div></div></div>';rec.appendChild(a);});
+</script>
+</body>
+</html>

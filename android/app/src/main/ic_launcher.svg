@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2A6FB8"/>
+      <stop offset="1" stop-color="#15406F"/>
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF"/>
+      <stop offset="1" stop-color="#F0E9DA"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <!-- open book -->
+  <g>
+    <path d="M256 150 C212 120 160 116 120 128 L120 356 C160 344 212 348 256 378 Z" fill="url(#page)"/>
+    <path d="M256 150 C300 120 352 116 392 128 L392 356 C352 344 300 348 256 378 Z" fill="url(#page)"/>
+    <path d="M256 150 L256 378" stroke="#C9BEA6" stroke-width="6"/>
+    <g stroke="#9AA7B8" stroke-width="7" stroke-linecap="round">
+      <path d="M150 176 H228"/><path d="M150 208 H228"/><path d="M150 240 H214"/>
+      <path d="M284 176 H362"/><path d="M284 208 H362"/><path d="M298 240 H362"/>
+    </g>
+  </g>
+  <!-- play badge -->
+  <circle cx="256" cy="300" r="70" fill="#C8862B"/>
+  <path d="M238 266 L292 300 L238 334 Z" fill="#fff"/>
+</svg>

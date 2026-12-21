@@ -1,1 +1,7 @@
 shots/
+icon-preview.png
+android/build/
+android/app/build/
+android/.gradle/
+android/local.properties
+.gradle/

@@ -8,67 +8,73 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#F4F1EA;--card:#FFFFFF;--ink:#1C2230;--ink-soft:#4A5467;--line:#E3DFD4;--brand:#1E5A9C;--accent:#C8862B;--shadow:0 6px 20px rgba(28,34,48,.08);--radius:22px;--tap:#eaf2fb}
+  :root{--bg:#F4F1EA;--card:#FFFFFF;--ink:#1C2230;--ink-soft:#4A5467;--line:#E3DFD4;--brand:#1E5A9C;--accent:#C8862B;--shadow:0 6px 20px rgba(28,34,48,.08);--radius:26px}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;padding:0;height:100%}
-  body{font-family:"Rubik",system-ui,"Segoe UI",Arial,sans-serif;background:var(--bg);color:var(--ink);font-size:20px;line-height:1.35}
+  html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0b0d12}
+  /* fixed 16:10 tablet canvas, scaled to fit any screen so proportions never change */
+  #app{position:absolute;left:50%;top:50%;width:1600px;height:1000px;transform-origin:center center;
+    background:var(--bg);overflow:hidden;display:flex;flex-direction:column;
+    font-family:"Rubik",system-ui,"Segoe UI",Arial,sans-serif;color:var(--ink);font-size:24px;line-height:1.35}
   a.cardlink{text-decoration:none;color:inherit;display:block}
-  button{font-family:inherit}
-  .topbar{display:flex;align-items:center;justify-content:space-between;padding:16px 24px 4px}
-  .brandmark{display:flex;align-items:center;gap:12px;font-weight:700;font-size:22px;color:var(--ink-soft)}
-  .brandmark .dot{width:14px;height:14px;border-radius:50%;background:var(--brand)}
-  .gear{width:52px;height:52px;border-radius:15px;border:2px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--ink-soft);cursor:pointer}
-  .gear svg{width:25px;height:25px}
-  .wrap{width:100%;max-width:1480px;margin:0 auto;padding:12px 24px 30px;display:flex;flex-direction:column;gap:20px}
-  .col{display:flex;flex-direction:column;gap:20px;min-width:0}
-  .talk{display:flex;align-items:center;gap:20px;width:100%;background:linear-gradient(180deg,#fff,#FBF6EC);border:2.5px solid var(--accent);border-radius:var(--radius);padding:22px 26px;box-shadow:var(--shadow);cursor:pointer;text-align:right}
-  .talk .mic{flex:0 0 auto;width:72px;height:72px;border-radius:50%;background:var(--accent);display:grid;place-items:center;box-shadow:0 4px 14px rgba(200,134,43,.45)}
-  .talk .mic svg{width:36px;height:36px;color:#fff}
-  .talk .t1{font-size:29px;font-weight:800}
-  .talk .t2{font-size:18px;color:var(--ink-soft);margin-top:3px}
-  .section-title{font-size:21px;font-weight:600;color:var(--ink-soft);margin:2px 2px -6px}
-  .entry{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-  .entry .btn{background:var(--brand);color:#fff;border:none;border-radius:var(--radius);padding:24px 16px;font-size:27px;font-weight:700;box-shadow:var(--shadow);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:14px;min-height:92px;width:100%}
+  #app button{font-family:inherit}
+
+  .topbar{display:flex;align-items:center;justify-content:space-between;padding:20px 34px 6px}
+  .brandmark{display:flex;align-items:center;gap:13px;font-weight:700;font-size:26px;color:var(--ink-soft)}
+  .brandmark .dot{width:16px;height:16px;border-radius:50%;background:var(--brand)}
+  .gear{width:58px;height:58px;border-radius:16px;border:2px solid var(--line);background:var(--card);display:grid;place-items:center;color:var(--ink-soft);cursor:pointer}
+  .gear svg{width:28px;height:28px}
+
+  .wrap{flex:1;min-height:0;display:flex;flex-direction:column;gap:20px;padding:10px 34px 28px}
+  .maincols{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1.12fr;gap:26px}
+  .col{display:flex;flex-direction:column;gap:18px;min-height:0}
+
+  .talk{display:flex;align-items:center;gap:22px;background:linear-gradient(180deg,#fff,#FBF6EC);border:3px solid var(--accent);border-radius:var(--radius);padding:22px 28px;box-shadow:var(--shadow);cursor:pointer}
+  .talk .mic{flex:0 0 auto;width:78px;height:78px;border-radius:50%;background:var(--accent);display:grid;place-items:center;box-shadow:0 5px 16px rgba(200,134,43,.45)}
+  .talk .mic svg{width:40px;height:40px;color:#fff}
+  .talk .t1{font-size:32px;font-weight:800}
+  .talk .t2{font-size:19px;color:var(--ink-soft);margin-top:3px}
+
+  .section-title{font-size:22px;font-weight:600;color:var(--ink-soft);margin:0 2px -4px}
+
+  .entry{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .entry .btn{background:var(--brand);color:#fff;border:none;border-radius:var(--radius);padding:22px 14px;font-size:31px;font-weight:700;box-shadow:var(--shadow);cursor:pointer;display:flex;align-items:center;justify-content:center;gap:14px;width:100%;min-height:110px}
   .entry .btn.alt{background:#2C3850}
-  .entry .btn svg{width:32px;height:32px;opacity:.95}
-  .resume{display:flex;align-items:center;gap:18px;background:var(--card);border:2px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);cursor:pointer}
-  .resume .thumb{flex:0 0 auto;width:150px;height:90px;border-radius:14px;background:#11161f;position:relative;overflow:hidden}
+  .entry .btn svg{width:34px;height:34px;opacity:.95}
+
+  .resume{display:flex;align-items:center;gap:20px;background:var(--card);border:2px solid var(--line);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);cursor:pointer}
+  .resume .thumb{flex:0 0 auto;width:168px;height:100px;border-radius:14px;background:#11161f;position:relative;overflow:hidden}
+  .resume .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
   .resume .thumb .play{position:absolute;inset:0;display:grid;place-items:center}
-  .resume .thumb .play svg{width:40px;height:40px;color:#fff;opacity:.95}
-  .resume .meta .r1{font-size:16px;color:var(--brand);font-weight:700}
-  .resume .meta .r2{font-size:23px;font-weight:700;margin:2px 0}
-  .resume .meta .r3{font-size:17px;color:var(--ink-soft)}
-  .rabbis{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
-  .rabbi{background:var(--card);border:2px solid var(--line);border-radius:var(--radius);padding:16px 12px;display:flex;flex-direction:column;align-items:center;gap:11px;box-shadow:var(--shadow);cursor:pointer}
-  .rabbi .ava{width:86px;height:86px;border-radius:50%;display:grid;place-items:center;font-size:35px;font-weight:800;color:#fff}
-  .rabbi .name{font-size:21px;font-weight:700;text-align:center;line-height:1.2}
+  .resume .thumb .play svg{width:44px;height:44px;color:#fff;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
+  .resume .meta .r1{font-size:17px;color:var(--brand);font-weight:700}
+  .resume .meta .r2{font-size:25px;font-weight:700;margin:2px 0}
+  .resume .meta .r3{font-size:18px;color:var(--ink-soft)}
+
+  .rabbis{display:grid;grid-template-columns:repeat(4,1fr);gap:16px}
+  .rabbi{background:var(--card);border:2px solid var(--line);border-radius:22px;padding:16px 10px;display:flex;flex-direction:column;align-items:center;gap:10px;box-shadow:var(--shadow);cursor:pointer}
+  .rabbi .ava{width:84px;height:84px;border-radius:50%;display:grid;place-items:center;font-size:34px;font-weight:800;color:#fff}
+  .rabbi .name{font-size:20px;font-weight:700;text-align:center;line-height:1.2}
+
   .topics{display:flex;flex-wrap:wrap;gap:12px}
-  .topic{background:#EEF3FA;border:2px solid #D4E2F3;color:var(--brand);border-radius:999px;padding:13px 24px;font-size:22px;font-weight:700;cursor:pointer}
-  .search{display:flex;align-items:center;gap:14px;background:var(--card);border:2px dashed var(--line);border-radius:var(--radius);padding:18px 22px;color:var(--ink-soft);font-size:22px;cursor:pointer}
-  .search svg{width:27px;height:27px}
-  .recent{display:grid;grid-template-columns:repeat(2,1fr);gap:16px}
+  .topic{background:#EEF3FA;border:2px solid #D4E2F3;color:var(--brand);border-radius:999px;padding:12px 24px;font-size:22px;font-weight:700;cursor:pointer}
+
+  .search{display:flex;align-items:center;gap:14px;background:var(--card);border:2px dashed var(--line);border-radius:var(--radius);padding:18px 24px;color:var(--ink-soft);font-size:23px;cursor:pointer}
+  .search svg{width:28px;height:28px}
+
+  .recentwrap{display:flex;flex-direction:column;gap:12px}
+  .recent{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
   .rcard{background:var(--card);border:2px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer}
   .rcard .th{aspect-ratio:16/9;background:#11161f;position:relative;display:grid;place-items:center}
   .rcard .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-  .rcard .th svg{width:38px;height:38px;color:#fff;opacity:.95;position:relative;z-index:2;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
-  .rcard .th .src{position:absolute;z-index:2;top:8px;right:8px;background:rgba(0,0,0,.6);color:#fff;font-size:12px;font-weight:700;padding:4px 9px;border-radius:999px}
-  .rcard .info{padding:11px 14px 13px}
+  .rcard .th svg{width:40px;height:40px;color:#fff;position:relative;z-index:2;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
+  .rcard .th .src{position:absolute;z-index:2;top:9px;left:9px;background:rgba(0,0,0,.62);color:#fff;font-size:13px;font-weight:700;padding:4px 10px;border-radius:999px}
+  .rcard .info{padding:10px 14px 12px}
   .rcard .rt{font-size:19px;font-weight:700;line-height:1.25}
-  .rcard .rr{font-size:16px;color:var(--ink-soft);margin-top:3px}
-  @media (min-aspect-ratio:1/1){
-    body{font-size:22px}
-    .wrap{display:grid;grid-template-columns:1fr 1.15fr;gap:24px;align-content:start}
-    .entry .btn{font-size:30px;min-height:104px}
-    .rabbis{grid-template-columns:repeat(4,1fr)}
-    .col-full{grid-column:1 / -1}
-    .recent{grid-template-columns:repeat(4,1fr)}
-  }
-  @media (min-aspect-ratio:1/1) and (max-width:900px){
-    .wrap{grid-template-columns:1fr 1fr}.rabbis{grid-template-columns:repeat(3,1fr)}.recent{grid-template-columns:repeat(3,1fr)}
-  }
+  .rcard .rr{font-size:16px;color:var(--ink-soft);margin-top:2px}
 </style>
 </head>
 <body>
+ <div id="app">
   <div class="topbar">
     <div class="brandmark"><span class="dot"></span> שיעורי תורה</div>
     <button class="gear" aria-label="הגדרות (נעול)">
@@ -77,43 +83,47 @@
   </div>
 
   <div class="wrap">
-    <div class="col col-a">
-      <a class="cardlink" href="player.html"><div class="talk">
-        <span class="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1.8a3.2 3.2 0 0 0-3.2 3.2v6a3.2 3.2 0 0 0 6.4 0V5A3.2 3.2 0 0 0 12 1.8Z"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5V21M8.5 21h7"/></svg></span>
-        <span><div class="t1">דברו איתי</div><div class="t2">למשל: "תראה לי את הרב זמיר כהן"</div></span>
-      </div></a>
-
-      <div class="entry">
-        <a class="cardlink" href="player.html"><button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבא</button></a>
-        <a class="cardlink" href="player.html"><button class="btn alt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבתא</button></a>
+    <div class="maincols">
+      <div class="col col-a">
+        <a class="cardlink" href="player.html"><div class="talk">
+          <span class="mic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1.8a3.2 3.2 0 0 0-3.2 3.2v6a3.2 3.2 0 0 0 6.4 0V5A3.2 3.2 0 0 0 12 1.8Z"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5V21M8.5 21h7"/></svg></span>
+          <span><div class="t1">דברו איתי</div><div class="t2">למשל: "תראה לי את הרב זמיר כהן"</div></span>
+        </div></a>
+        <div class="entry">
+          <a class="cardlink" href="player.html"><button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבא</button></a>
+          <a class="cardlink" href="player.html"><button class="btn alt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבתא</button></a>
+        </div>
+        <div class="section-title">להמשיך מאיפה שעצרת</div>
+        <a class="cardlink" href="player.html"><div class="resume">
+          <div class="thumb"><img src="https://i.ytimg.com/vi/x5wiwt6wkx4/hqdefault.jpg" alt="" onerror="this.style.display='none'"><div class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
+          <div class="meta"><div class="r1">יוטיוב · נשאר 12 דקות</div><div class="r2">פרשת ויחי — אמונה וביטחון</div><div class="r3">הרב זמיר כהן</div></div>
+        </div></a>
+        <a class="cardlink" href="player.html"><div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          חיפוש בהקלדה
+        </div></a>
       </div>
 
-      <div class="section-title">להמשיך מאיפה שעצרת</div>
-      <a class="cardlink" href="player.html"><div class="resume">
-        <div class="thumb"><div class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
-        <div class="meta"><div class="r1">יוטיוב · נשאר 12 דקות</div><div class="r2">פרשת ויחי — אמונה וביטחון</div><div class="r3">הרב זמיר כהן</div></div>
-      </div></a>
-
-      <a class="cardlink" href="player.html"><div class="search">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
-        חיפוש בהקלדה
-      </div></a>
+      <div class="col col-b">
+        <div class="section-title">הרבנים שלי</div>
+        <div class="rabbis" id="rabbis"></div>
+        <div class="section-title">נושאים</div>
+        <div class="topics" id="topics"></div>
+      </div>
     </div>
 
-    <div class="col col-b">
-      <div class="section-title">הרבנים שלי</div>
-      <div class="rabbis" id="rabbis"></div>
-      <div class="section-title">נושאים</div>
-      <div class="topics" id="topics"></div>
-    </div>
-
-    <div class="col col-full">
+    <div class="recentwrap">
       <div class="section-title">שיעורים אחרונים</div>
       <div class="recent" id="recent"></div>
     </div>
   </div>
+ </div>
 
 <script>
+  function fit(){var s=Math.min(window.innerWidth/1600,window.innerHeight/1000);
+    document.getElementById('app').style.transform='translate(-50%,-50%) scale('+s+')';}
+  window.addEventListener('resize',fit);window.addEventListener('orientationchange',fit);fit();
+
   var RABBIS=[
     {n:"הרב זמיר כהן",c:"#1E5A9C"},{n:"הרב יגאל כהן",c:"#2E7D4F"},
     {n:"הרב ברוך רוזנבלום",c:"#8A4B9C"},{n:"הרב אבנר קוואס",c:"#B5532A"},
@@ -129,7 +139,6 @@
   var tc=document.getElementById('topics');
   TOPICS.forEach(function(t){var a=document.createElement('a');a.className='cardlink';a.href='player.html';a.innerHTML='<div class="topic">'+t+'</div>';tc.appendChild(a);});
 
-  // recent lessons — real YouTube ids, with real thumbnails
   var RECENT=[
     {id:"x5wiwt6wkx4",t:"פרשת ויחי — אמונה וביטחון",r:"הרב זמיר כהן"},
     {id:"4GalVpovigU",t:"להתחיל ללמוד גמרא",r:"הרב זמיר כהן"},

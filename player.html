@@ -49,6 +49,15 @@
   .cbtn.primary{background:var(--brand);border-color:var(--brand);font-size:25px;font-weight:800;flex:1.5 1 0}
   .note{position:absolute;bottom:3px;left:0;right:0;text-align:center;color:#8a93a3;font-size:14px;z-index:11}
   .note a{color:#bcd3ee}
+  /* voice listening overlay */
+  #listen{position:absolute;inset:0;z-index:12;background:rgba(10,14,20,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;color:#fff}
+  #listen.show{display:flex}
+  #listen .lmic{width:128px;height:128px;border-radius:50%;background:var(--accent);display:grid;place-items:center;animation:pulse 1.4s infinite}
+  #listen .lmic svg{width:58px;height:58px;color:#fff}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(200,134,43,.55)}100%{box-shadow:0 0 0 42px rgba(200,134,43,0)}}
+  #listen .lstatus{font-size:28px;font-weight:700;color:#cfd8e3}
+  #listen .lheard{font-size:36px;font-weight:800;max-width:82%;text-align:center;min-height:46px}
+  #listen .lstop{background:#333d4d;color:#fff;border:0;border-radius:16px;padding:14px 34px;font:inherit;font-size:22px;font-weight:700;cursor:pointer}
 </style>
 </head>
 <body>
@@ -65,6 +74,12 @@
        <div id="cap"></div>
        <div id="seekwrap"><div class="seekrow"><span class="seektime" id="tCur">0:00</span><div id="track"><div id="fill"></div><div id="knob"></div></div><span class="seektime" id="tDur">0:00</span></div></div>
        <div id="endp"><div class="t">השיעור הסתיים</div><button onclick="replay()">לצפות שוב</button></div>
+       <div id="listen">
+         <div class="lmic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1.8A3.2 3.2 0 0 0 8.8 5v6a3.2 3.2 0 0 0 6.4 0V5A3.2 3.2 0 0 0 12 1.8Z"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5V21M8.5 21h7"/></svg></div>
+         <div class="lstatus" id="lStatus">מקשיב…</div>
+         <div class="lheard" id="lHeard"></div>
+         <button class="lstop" onclick="stopListen()">ביטול</button>
+       </div>
      </div>
    </div>
 
@@ -119,7 +134,48 @@
   function onReady(){ready=true;}
   function onApiChange(){try{player.loadModule('captions');setCC();}catch(e){}}
 
-  function talk(){alert('בשלב הבא: שיחה קולית בלחיצה (לחץ ודבר). כל כפתור כאן יעבוד גם בדיבור.');}
+  // ---- voice agent (step 1: on-device speech + local understanding; LLM brain next) ----
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  var rec=null,listening=false;
+  var listenEl=document.getElementById('listen'),lStatus=document.getElementById('lStatus'),lHeard=document.getElementById('lHeard');
+  function showListen(st,hd){lStatus.textContent=st;lHeard.textContent=hd||'';listenEl.classList.add('show');}
+  function hideListen(){listenEl.classList.remove('show');}
+  function speak(t){try{var u=new SpeechSynthesisUtterance(t);u.lang='he-IL';var vs=speechSynthesis.getVoices();for(var i=0;i<vs.length;i++){if(/^he/i.test(vs[i].lang)){u.voice=vs[i];break;}}speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
+  function talk(){
+    if(!SR){alert('זיהוי דיבור נתמך בדפדפן כרום. במעטפת (APK) נוסיף גשר דיבור נייטיב.');return;}
+    if(listening){stopListen();return;}
+    rec=new SR();rec.lang='he-IL';rec.interimResults=true;rec.maxAlternatives=1;rec.continuous=false;
+    listening=true;showListen('מקשיב…','');
+    rec.onresult=function(e){var t='';for(var i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;showListen('שמעתי:',t);if(e.results[e.results.length-1].isFinal)handle(t);};
+    rec.onerror=function(){listening=false;hideListen();};
+    rec.onend=function(){listening=false;};
+    try{rec.start();}catch(e){}
+  }
+  function stopListen(){if(rec){try{rec.stop();}catch(e){}}listening=false;hideListen();}
+  function handle(text){
+    listening=false;try{rec.stop();}catch(e){}
+    var a=parseIntent(text);
+    if(a){showListen('שמעתי:',text);a.run();speak(a.say);setTimeout(hideListen,1600);}
+    else{showListen('לא הבנתי, נסו שוב',text);speak('לא הבנתי, נסו שוב');setTimeout(hideListen,2200);}
+  }
+  function parseIntent(raw){
+    var t=(raw||'').trim(),has=function(re){return re.test(t);};
+    if(has(/עצור|תעצור|הפסק|סטופ|עצרי/))return{say:'עוצר',run:function(){if(ready)player.pauseVideo();}};
+    if(has(/המשך|תמשיך|נגן|הפעל|להמשיך/))return{say:'ממשיך',run:function(){if(ready)player.playVideo();}};
+    if(has(/אחור|תחזור|חזור אחור/)){var d=has(/דקה/)?60:(has(/קצת|טיפה|מעט/)?15:30);return{say:'חוזר אחורה',run:function(){seekBy(-d);}};}
+    if(has(/קדימה|דלג|תדלג/)){var d2=has(/דקה/)?60:(has(/קצת|טיפה|מעט/)?15:30);return{say:'מדלג קדימה',run:function(){seekBy(d2);}};}
+    if(has(/חזק|תגביר|רועש|בקול|גבוה/))return{say:'מגביר',run:function(){vol(15);}};
+    if(has(/חלש|תחליש|שקט|נמוך/))return{say:'מחליש',run:function(){vol(-15);}};
+    if(has(/לאט/))return{say:'יותר לאט',run:function(){if(!slow)toggleSpeed();}};
+    if(has(/מהירות רגילה|רגיל/))return{say:'מהירות רגילה',run:function(){if(slow)toggleSpeed();}};
+    if(has(/ספרד/))return{say:'כתוביות בספרדית',run:function(){ccIdx=1;setCC();}};
+    if(has(/בלי כתוב|כבה כתוב|תוריד כתוב|בלי תרגום/))return{say:'בלי כתוביות',run:function(){ccIdx=2;setCC();}};
+    if(has(/כתוב|עברית/))return{say:'כתוביות בעברית',run:function(){ccIdx=0;setCC();}};
+    if(has(/בית|תפריט|מסך ראשי|רשימה|צא/))return{say:'חוזר למסך הראשי',run:function(){location.href='index.html';}};
+    if(has(/שיעור אחר|הבא|משהו אחר/))return{say:'שיעור אחר',run:function(){nextVideo();}};
+    if(has(/חזרה/))return{say:'חוזר למסך הראשי',run:function(){location.href='index.html';}};
+    return null;
+  }
 
   var ccStates=['he','es','off'],ccIdx=0;
   function cycleCC(){ccIdx=(ccIdx+1)%ccStates.length;setCC();}

@@ -17,16 +17,20 @@
   .stage{position:relative;height:100%;aspect-ratio:16/9;max-width:100%}
   #yt{position:absolute;inset:0;width:100%;height:100%;border:0}
   #shield{position:absolute;inset:0;z-index:5;background:transparent;touch-action:none;user-select:none}
-  .srcbadge{position:absolute;z-index:6;top:14px;left:14px;background:rgba(0,0,0,.55);color:#fff;font-size:17px;font-weight:700;padding:7px 14px;border-radius:999px;display:flex;align-items:center;gap:8px;pointer-events:none}
-  .srcbadge .d{width:10px;height:10px;border-radius:50%;background:#ff4d4d}
-  .vtitle{position:absolute;z-index:6;top:14px;right:18px;color:#fff;font-size:20px;font-weight:700;text-shadow:0 1px 4px #000;pointer-events:none;max-width:60%;text-align:left}
-  #cap{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:12%;max-width:88%;text-align:center;
-    background:rgba(8,10,14,.82);color:#fff;font-size:38px;font-weight:700;line-height:1.35;padding:12px 28px;border-radius:14px;
-    box-shadow:0 6px 24px rgba(0,0,0,.5);display:none}
 
-  /* big seek bar — appears on touch, hides after 10s */
-  #seekwrap{position:absolute;z-index:8;left:0;right:0;bottom:0;direction:ltr;display:none;
-    padding:22px 34px 26px;background:linear-gradient(0deg,rgba(0,0,0,.78),rgba(0,0,0,0));color:#fff}
+  /* talk: round mic button, top-left */
+  #talk{position:absolute;z-index:8;top:16px;left:16px;width:84px;height:84px;border-radius:50%;
+    background:var(--accent);border:none;display:grid;place-items:center;cursor:pointer;box-shadow:0 5px 16px rgba(0,0,0,.5)}
+  #talk svg{width:40px;height:40px;color:#fff}
+  #talk .lbl{position:absolute;top:92px;left:50%;transform:translateX(-50%);white-space:nowrap;color:#fff;font-size:16px;font-weight:700;text-shadow:0 1px 3px #000}
+  /* source chip, top-right, small */
+  .srcbadge{position:absolute;z-index:6;top:18px;right:18px;background:rgba(0,0,0,.5);color:#fff;font-size:16px;font-weight:700;padding:6px 13px;border-radius:999px;display:flex;align-items:center;gap:7px;pointer-events:none}
+  .srcbadge .d{width:9px;height:9px;border-radius:50%;background:#ff4d4d}
+
+  #cap{position:absolute;z-index:6;left:50%;transform:translateX(-50%);bottom:12%;max-width:88%;text-align:center;
+    background:rgba(8,10,14,.82);color:#fff;font-size:38px;font-weight:700;line-height:1.35;padding:12px 28px;border-radius:14px;box-shadow:0 6px 24px rgba(0,0,0,.5);display:none}
+
+  #seekwrap{position:absolute;z-index:9;left:0;right:0;bottom:0;direction:ltr;display:none;padding:22px 34px 26px;background:linear-gradient(0deg,rgba(0,0,0,.78),rgba(0,0,0,0));color:#fff}
   #seekwrap.show{display:block}
   .seekrow{display:flex;align-items:center;gap:18px}
   .seektime{font-size:24px;font-weight:700;min-width:96px;text-align:center;text-shadow:0 1px 3px #000}
@@ -34,17 +38,16 @@
   #fill{position:absolute;inset:0 auto 0 0;height:100%;width:0;border-radius:999px;background:var(--brand)}
   #knob{position:absolute;top:50%;transform:translate(-50%,-50%);width:48px;height:48px;border-radius:50%;background:#fff;box-shadow:0 2px 10px rgba(0,0,0,.6);left:0}
 
-  #endp{position:absolute;inset:0;z-index:9;background:rgba(10,14,20,.93);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px}
+  #endp{position:absolute;inset:0;z-index:10;background:rgba(10,14,20,.93);color:#fff;display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px}
   #endp .t{font-size:38px;font-weight:800}
   #endp button{background:var(--brand);color:#fff;border:0;border-radius:18px;padding:18px 34px;font:inherit;font-size:26px;font-weight:700;cursor:pointer}
 
-  .controls{background:#161B23;border-top:1px solid #222a35;padding:16px 18px 18px;display:flex;gap:14px}
-  .cbtn{background:#222a35;color:#fff;border:2px solid #2d3644;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;font-size:21px;font-weight:600;cursor:pointer;padding:12px 8px;flex:1 1 0;min-height:128px}
+  .controls{background:#161B23;border-top:1px solid #222a35;padding:16px 18px 18px;display:flex;gap:13px}
+  .cbtn{background:#222a35;color:#fff;border:2px solid #2d3644;border-radius:18px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;font-size:20px;font-weight:600;cursor:pointer;padding:12px 6px;flex:1 1 0;min-height:128px}
   .cbtn:active{transform:translateY(1px)}
-  .cbtn svg{width:38px;height:38px}
-  .cbtn.primary{background:var(--brand);border-color:var(--brand);font-size:26px;font-weight:800;flex:1.5 1 0}
-  .cbtn.talk2{background:var(--accent);border-color:var(--accent)}
-  .note{position:absolute;bottom:3px;left:0;right:0;text-align:center;color:#8a93a3;font-size:14px;z-index:10}
+  .cbtn svg{width:36px;height:36px}
+  .cbtn.primary{background:var(--brand);border-color:var(--brand);font-size:25px;font-weight:800;flex:1.5 1 0}
+  .note{position:absolute;bottom:3px;left:0;right:0;text-align:center;color:#8a93a3;font-size:14px;z-index:11}
   .note a{color:#bcd3ee}
 </style>
 </head>
@@ -54,27 +57,18 @@
      <div class="stage">
        <div id="yt"></div>
        <div id="shield"></div>
+       <button id="talk" onclick="talk()" aria-label="דברו איתי">
+         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1.8A3.2 3.2 0 0 0 8.8 5v6a3.2 3.2 0 0 0 6.4 0V5A3.2 3.2 0 0 0 12 1.8Z"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5V21M8.5 21h7"/></svg>
+         <span class="lbl">דברו איתי</span>
+       </button>
        <span class="srcbadge"><span class="d"></span> יוטיוב</span>
-       <span class="vtitle" id="vt"></span>
        <div id="cap"></div>
-
-       <div id="seekwrap">
-         <div class="seekrow">
-           <span class="seektime" id="tCur">0:00</span>
-           <div id="track"><div id="fill"></div><div id="knob"></div></div>
-           <span class="seektime" id="tDur">0:00</span>
-         </div>
-       </div>
-
+       <div id="seekwrap"><div class="seekrow"><span class="seektime" id="tCur">0:00</span><div id="track"><div id="fill"></div><div id="knob"></div></div><span class="seektime" id="tDur">0:00</span></div></div>
        <div id="endp"><div class="t">השיעור הסתיים</div><button onclick="replay()">לצפות שוב</button></div>
      </div>
    </div>
 
    <div class="controls">
-     <button class="cbtn talk2" onclick="alert('בשלב הבא: שיחה קולית. כל כפתור כאן יעבוד גם בדיבור.')">
-       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1.8A3.2 3.2 0 0 0 8.8 5v6a3.2 3.2 0 0 0 6.4 0V5A3.2 3.2 0 0 0 12 1.8Z"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5V21M8.5 21h7"/></svg>
-       דברו איתי
-     </button>
      <button class="cbtn" id="ccBtn" onclick="cycleCC()">
        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 11h2M7 14h4M13 11h4M15 14h2"/></svg>
        <span id="ccText">כתוביות עברית</span>
@@ -82,6 +76,10 @@
      <button class="cbtn" onclick="seekBy(-30)">
        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 4 4 11l7 7"/><path d="M4 11h10a6 6 0 0 1 0 12h-3"/></svg>
        חצי דקה אחורה
+     </button>
+     <button class="cbtn" id="spd" onclick="toggleSpeed()">
+       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 13V9M12 2h0M5 5l1 1"/></svg>
+       <span id="spdText">יותר לאט</span>
      </button>
      <button class="cbtn primary" id="pp" onclick="togglePP()">
        <svg id="ppIcon" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
@@ -100,7 +98,7 @@
        חזרה
      </button>
    </div>
-   <div class="note">וידאו אמיתי מיוטיוב · נגיעה במסך → סרגל הזזה · <a href="#" onclick="nextVideo();return false;">נסה שיעור אחר</a></div>
+   <div class="note">נגיעה על הוידאו: עצור/המשך + סרגל הזזה · <a href="#" onclick="nextVideo();return false;">נסה שיעור אחר</a></div>
  </div>
 
 <script>
@@ -109,8 +107,7 @@
   window.addEventListener('resize',fit);window.addEventListener('orientationchange',fit);fit();
 
   var VIDEOS=[{id:"x5wiwt6wkx4"},{id:"4GalVpovigU"},{id:"7MQOyUplKO8"}];
-  var pv=new URLSearchParams(location.search).get('v');
-  if(pv){VIDEOS.unshift({id:pv});}
+  var pv=new URLSearchParams(location.search).get('v'); if(pv){VIDEOS.unshift({id:pv});}
   var vi=0,player=null,ready=false,watch=null;
 
   (function(){var s=document.createElement('script');s.src="https://www.youtube.com/iframe_api";document.head.appendChild(s);})();
@@ -122,25 +119,26 @@
   function onReady(){ready=true;}
   function onApiChange(){try{player.loadModule('captions');setCC();}catch(e){}}
 
-  // captions — Hebrew track; Spanish = auto-translate from Hebrew; big font
+  function talk(){alert('בשלב הבא: שיחה קולית בלחיצה (לחץ ודבר). כל כפתור כאן יעבוד גם בדיבור.');}
+
   var ccStates=['he','es','off'],ccIdx=0;
   function cycleCC(){ccIdx=(ccIdx+1)%ccStates.length;setCC();}
   function setCC(){
     var mode=ccStates[ccIdx];
     document.getElementById('ccText').textContent={he:'כתוביות עברית',es:'כתוביות ספרדית',off:'בלי כתוביות'}[mode];
-    var cap=document.getElementById('cap');cap.style.display='none';
+    document.getElementById('cap').style.display='none';
     try{
       if(mode==='off'){player.setOption('captions','track',{});return;}
-      player.setOption('captions','fontSize',2); // bigger captions
+      player.setOption('captions','fontSize',2);
       if(mode==='he'){player.setOption('captions','reload',true);player.setOption('captions','track',{languageCode:'iw'});}
-      if(mode==='es'){ // Hebrew source auto-translated to Spanish
-        player.setOption('captions','track',{languageCode:'iw',translationLanguage:{languageCode:'es',languageName:'Spanish'}});
-        setTimeout(checkEs,1400);
-      }
+      if(mode==='es'){player.setOption('captions','track',{languageCode:'iw',translationLanguage:{languageCode:'es',languageName:'Spanish'}});setTimeout(checkEs,1400);}
     }catch(e){}
   }
-  function checkEs(){try{var tl=player.getOption('captions','tracklist');if(!tl||!tl.length)showCap('אין כתוביות לשיעור זה לתרגום');}catch(e){}}
-  function showCap(t){var c=document.getElementById('cap');c.textContent=t;c.style.display='block';}
+  function checkEs(){try{var tl=player.getOption('captions','tracklist');if(!tl||!tl.length){var c=document.getElementById('cap');c.textContent='אין כתוביות לשיעור זה לתרגום';c.style.display='block';}}catch(e){}}
+
+  var slow=false;
+  function toggleSpeed(){if(!ready)return;slow=!slow;player.setPlaybackRate(slow?0.75:1);
+    document.getElementById('spdText').textContent=slow?'מהירות רגילה':'יותר לאט';}
 
   function togglePP(){if(!ready)return;var st=player.getPlayerState();if(st===1)player.pauseVideo();else player.playVideo();}
   function onState(e){
@@ -156,42 +154,23 @@
   function showEnd(){document.getElementById('endp').style.display='flex';}
   function hideEnd(){document.getElementById('endp').style.display='none';}
   function replay(){hideEnd();if(ready){player.seekTo(0,true);player.playVideo();}}
-  function nextVideo(){vi=(vi+1)%VIDEOS.length;hideEnd();if(player){player.loadVideoById(VIDEOS[vi].id);ccIdx=0;setTimeout(setCC,1400);}}
-  function onErr(){document.getElementById('vt').textContent='השיעור לא נטען — "נסה שיעור אחר"';}
+  function nextVideo(){vi=(vi+1)%VIDEOS.length;hideEnd();if(player){player.loadVideoById(VIDEOS[vi].id);ccIdx=0;slow=false;document.getElementById('spdText').textContent='יותר לאט';setTimeout(setCC,1400);}}
+  function onErr(){}
   addEventListener('keydown',function(e){e.preventDefault();},true);
 
-  // ---- big seek bar ----
-  var seekTimer=null, seekVisible=false, seekTick=null, dragging=false;
-  var seekwrap=document.getElementById('seekwrap'), track=document.getElementById('track'),
-      fill=document.getElementById('fill'), knob=document.getElementById('knob'),
-      tCur=document.getElementById('tCur'), tDur=document.getElementById('tDur');
+  // ---- seek bar ----
+  var seekTimer=null,seekTick=null,dragging=false;
+  var seekwrap=document.getElementById('seekwrap'),track=document.getElementById('track'),fill=document.getElementById('fill'),knob=document.getElementById('knob'),tCur=document.getElementById('tCur'),tDur=document.getElementById('tDur');
   function fmt(s){s=Math.max(0,Math.floor(s||0));var m=Math.floor(s/60),x=s%60;return m+':'+(x<10?'0':'')+x;}
-  function showSeek(){
-    seekwrap.classList.add('show');seekVisible=true;
-    clearTimeout(seekTimer);seekTimer=setTimeout(hideSeek,10000);
-    if(!seekTick)seekTick=setInterval(updateSeek,250);updateSeek();
-  }
-  function hideSeek(){seekwrap.classList.remove('show');seekVisible=false;clearInterval(seekTick);seekTick=null;}
-  function updateSeek(){
-    if(!ready||dragging)return;
-    var d=player.getDuration()||0,c=player.getCurrentTime()||0,r=d?c/d:0;
-    fill.style.width=(r*100)+'%';knob.style.left=(r*100)+'%';
-    tCur.textContent=fmt(c);tDur.textContent=fmt(d);
-  }
-  function ratioFromEvent(e){
-    var rect=track.getBoundingClientRect();
-    var x=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;
-    return Math.min(1,Math.max(0,x/rect.width));
-  }
-  function seekToRatio(r){
-    if(!ready)return;var d=player.getDuration()||0;
-    fill.style.width=(r*100)+'%';knob.style.left=(r*100)+'%';tCur.textContent=fmt(r*d);
-    player.seekTo(r*d,true);
-  }
-  // tap the video → show the bar
-  document.getElementById('shield').addEventListener('pointerdown',function(e){e.preventDefault();showSeek();});
-  function onDown(e){dragging=true;clearTimeout(seekTimer);seekToRatio(ratioFromEvent(e));}
-  function onMove(e){if(dragging){seekToRatio(ratioFromEvent(e));}}
+  function showSeek(){seekwrap.classList.add('show');clearTimeout(seekTimer);seekTimer=setTimeout(hideSeek,10000);if(!seekTick)seekTick=setInterval(updateSeek,250);updateSeek();}
+  function hideSeek(){seekwrap.classList.remove('show');clearInterval(seekTick);seekTick=null;}
+  function updateSeek(){if(!ready||dragging)return;var d=player.getDuration()||0,c=player.getCurrentTime()||0,r=d?c/d:0;fill.style.width=(r*100)+'%';knob.style.left=(r*100)+'%';tCur.textContent=fmt(c);tDur.textContent=fmt(d);}
+  function ratioFromEvent(e){var rect=track.getBoundingClientRect();var x=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;return Math.min(1,Math.max(0,x/rect.width));}
+  function seekToRatio(r){if(!ready)return;var d=player.getDuration()||0;fill.style.width=(r*100)+'%';knob.style.left=(r*100)+'%';tCur.textContent=fmt(r*d);player.seekTo(r*d,true);}
+  // tap video = pause/resume + show bar
+  document.getElementById('shield').addEventListener('pointerdown',function(e){e.preventDefault();togglePP();showSeek();});
+  function onDown(e){e.stopPropagation();dragging=true;clearTimeout(seekTimer);seekToRatio(ratioFromEvent(e));}
+  function onMove(e){if(dragging)seekToRatio(ratioFromEvent(e));}
   function onUp(){if(dragging){dragging=false;clearTimeout(seekTimer);seekTimer=setTimeout(hideSeek,10000);}}
   track.addEventListener('pointerdown',onDown);
   window.addEventListener('pointermove',onMove);

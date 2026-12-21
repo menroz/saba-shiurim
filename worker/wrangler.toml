@@ -1,0 +1,9 @@
+name = "saba-hub"
+main = "src/index.js"
+compatibility_date = "2024-11-01"
+
+# Secrets (set with: wrangler secret put NAME) — never commit keys:
+#   OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY
+# Optional var: DEFAULT_MODEL = "gpt" | "claude" | "gemini"
+[vars]
+DEFAULT_MODEL = "gpt"

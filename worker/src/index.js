@@ -1,71 +1,90 @@
 // saba-hub — Cloudflare Worker
-// The "hub": multi-model voice brain (and, later, settings + remote control).
+// The "hub": multi-model CONVERSATIONAL voice brain (and, later, settings + remote control + search proxy).
 // Secrets (set in Cloudflare): OPENAI_API_KEY, ANTHROPIC_API_KEY, GEMINI_API_KEY, DEFAULT_MODEL.
 
 const ACTIONS = `
 pause — עצירה
 play — המשך / הפעלה
 seek {deltaSeconds:number} — דילוג יחסי בשניות (שלילי = אחורה)
-volume {delta:number} — שינוי עוצמה (חיובי להגברה, שלילי להחלשה, 5–20)
+volume {delta:number} — שינוי עוצמה (5–20, שלילי = החלשה)
 captions {lang:"he"|"es"|"off"} — כתוביות (עברית / ספרדית / בלי)
 speed {mode:"slow"|"normal"} — מהירות ניגון
-search {query:string} — חיפוש חופשי של שיעור
+search {query:string} — חיפוש שיעור לפי נושא/טקסט חופשי
 playRabbi {name:string} — שיעור של רב מסוים
 goHome — חזרה למסך הראשי
 nextLesson — שיעור אחר
-none — לא הובן
+null — רק לדבר/לשאול, בלי פעולה
 `;
 
 function systemPrompt(ctx) {
-  return `אתה העוזר הקולי של אפליקציית שיעורי תורה לאדם מבוגר מאוד. המשתמש מדבר עברית חופשית.
-תפקידך: להמיר את מה שאמר לפעולה אחת מתוך הרשימה, עם משפט קצר מאוד בעברית להקראה.
+  return `אתה עוזר קולי חכם בעברית באפליקציית שיעורי תורה, לאדם מבוגר מאוד (כבן 96).
+מנהלים איתך שיחה טבעית בקול — לא פקודות יבשות. דבר בעברית פשוטה, חמה, מכבדת וקצרה מאוד (משפט אחד).
+תפקידך: להבין מה הוא רוצה ולבצע פעולה באפליקציה, או לשאול שאלת הבהרה קצרה כשחסר מידע.
+אתה מכיר את מצב האפליקציה מההקשר, ולומד תוך כדי השיחה. הוא יכול להתחרט באמצע — תכבד זאת.
+
 הקשר נוכחי: ${JSON.stringify(ctx)}
+
 פעולות אפשריות:${ACTIONS}
-החזר אך ורק אובייקט JSON יחיד: {"action":"...", ...ארגומנטים, "say":"..."}. בלי שום טקסט נוסף.
+
+החזר תמיד אובייקט JSON יחיד בלבד, בלי טקסט נוסף:
+{"say":"<מה שתאמר לו בקול, קצר>", "action":"<שם פעולה או null>", <ארגומנטים אם צריך>, "done":<true|false>}
+- action: הפעולה לבצע עכשיו, או null אם אתה רק מדבר או שואל.
+- done: true כשהמשימה הושלמה ואפשר לסיים את השיחה; false כששאלת שאלה ואתה מחכה שהוא ימשיך לדבר.
+
+כלל חשוב: לפני החלפת שיעור, מעבר לרב אחר, חיפוש חדש או חזרה למסך הראשי — שאל קודם אישור קצר (action:null, done:false), ובצע רק אחרי שהוא מאשר. אם התחרט — אל תבצע.
+
 דוגמאות:
-"תחזור קצת אחורה" => {"action":"seek","deltaSeconds":-15,"say":"חוזר קצת אחורה"}
-"קפוץ דקה קדימה" => {"action":"seek","deltaSeconds":60,"say":"מדלג דקה קדימה"}
-"תעלה את הקול" => {"action":"volume","delta":15,"say":"מגביר"}
-"עם כתוביות בספרדית" => {"action":"captions","lang":"es","say":"כתוביות בספרדית"}
-"אני רוצה את הרב זמיר כהן" => {"action":"playRabbi","name":"הרב זמיר כהן","say":"מחפש את הרב זמיר כהן"}
-"תחזור לרשימה" => {"action":"goHome","say":"חוזר למסך הראשי"}
-אם לא הבנת: {"action":"none","say":"לא הבנתי, נסו שוב"}`;
+"תעצור" => {"say":"עוצר","action":"pause","done":true}
+"תחזור קצת אחורה" => {"say":"חוזר קצת אחורה","action":"seek","deltaSeconds":-15,"done":true}
+"תגביר את הקול" => {"say":"מגביר","action":"volume","delta":15,"done":true}
+"כתוביות בספרדית" => {"say":"מפעיל כתוביות בספרדית","action":"captions","lang":"es","done":true}
+"אני רוצה שיעור אחר" => {"say":"להחליף לשיעור אחר?","action":null,"done":false}
+(ואז) "כן" => {"say":"מחליף שיעור","action":"nextLesson","done":true}
+(או) "לא, תשאיר" => {"say":"בסדר, ממשיכים","action":null,"done":true}
+"אני רוצה רב" => {"say":"של איזה רב תרצה שיעור?","action":null,"done":false}
+(ואז) "הרב זמיר כהן" => {"say":"מחפש את הרב זמיר כהן","action":"playRabbi","name":"הרב זמיר כהן","done":true}
+"תמצא לי שיעור על אמונה" => {"say":"מחפש שיעורים על אמונה","action":"search","query":"אמונה","done":true}
+אם לא הבנת: {"say":"לא הבנתי, אפשר לחזור על זה?","action":null,"done":false}`;
 }
 
-async function callOpenAI(key, sys, text) {
+// messages: [{role:'user'|'assistant', content:'...'}]
+async function callOpenAI(key, sys, messages) {
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
     method: 'POST',
     headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'gpt-4o-mini', temperature: 0,
+      model: 'gpt-4o-mini', temperature: 0.2,
       response_format: { type: 'json_object' },
-      messages: [{ role: 'system', content: sys }, { role: 'user', content: text }]
+      messages: [{ role: 'system', content: sys }].concat(messages)
     })
   });
   const j = await r.json();
   return { text: j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content, raw: j, status: r.status };
 }
 
-async function callAnthropic(key, sys, text) {
+async function callAnthropic(key, sys, messages) {
   const r = await fetch('https://api.anthropic.com/v1/messages', {
     method: 'POST',
     headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      model: 'claude-3-5-haiku-latest', max_tokens: 300, system: sys,
-      messages: [{ role: 'user', content: text }]
+      model: 'claude-3-5-haiku-latest', max_tokens: 300, temperature: 0.2, system: sys,
+      messages: messages.map(function (m) { return { role: m.role, content: m.content }; })
     })
   });
   const j = await r.json();
   return { text: j.content && j.content[0] && j.content[0].text, raw: j, status: r.status };
 }
 
-async function callGemini(key, sys, text, modelOverride) {
+async function callGemini(key, sys, messages, modelOverride) {
   const model = modelOverride || 'gemini-flash-lite-latest';
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + key;
+  const contents = messages.map(function (m) {
+    return { role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] };
+  });
   const body = JSON.stringify({
     systemInstruction: { parts: [{ text: sys }] },
-    generationConfig: { temperature: 0, responseMimeType: 'application/json' },
-    contents: [{ role: 'user', parts: [{ text: text }] }]
+    generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+    contents: contents
   });
   let j = null, status = 0;
   for (let i = 0; i < 3; i++) {
@@ -100,28 +119,37 @@ export default {
     if (url.pathname === '/brain' && req.method === 'POST') {
       try {
         const body = await req.json();
-        const text = (body.text || '').slice(0, 500);
+        // Accept either a conversation (messages) or a single utterance (text, back-compat).
+        let messages = Array.isArray(body.messages) ? body.messages : null;
+        if (!messages) messages = [{ role: 'user', content: (body.text || '').slice(0, 500) }];
+        // keep it bounded
+        messages = messages.slice(-12).map(function (m) {
+          return { role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 500) };
+        });
         const ctx = body.context || {};
-        const model = body.model || env.DEFAULT_MODEL || 'gpt';
+        const model = body.model || env.DEFAULT_MODEL || 'gemini';
         const sys = systemPrompt(ctx);
         let res;
-        if (model === 'claude' && env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, text);
-        else if (model === 'gemini' && env.GEMINI_API_KEY) res = await callGemini(env.GEMINI_API_KEY, sys, text, body.gmodel);
-        else if (env.OPENAI_API_KEY) res = await callOpenAI(env.OPENAI_API_KEY, sys, text);
-        else if (env.GEMINI_API_KEY) res = await callGemini(env.GEMINI_API_KEY, sys, text, body.gmodel);
-        else if (env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, text);
-        else return json({ action: 'none', say: 'המוח לא מוגדר' }, 200);
+        if (model === 'claude' && env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, messages);
+        else if (model === 'openai' && env.OPENAI_API_KEY) res = await callOpenAI(env.OPENAI_API_KEY, sys, messages);
+        else if (model === 'gemini' && env.GEMINI_API_KEY) res = await callGemini(env.GEMINI_API_KEY, sys, messages, body.gmodel);
+        else if (env.OPENAI_API_KEY) res = await callOpenAI(env.OPENAI_API_KEY, sys, messages);
+        else if (env.GEMINI_API_KEY) res = await callGemini(env.GEMINI_API_KEY, sys, messages, body.gmodel);
+        else if (env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, messages);
+        else return json({ action: null, say: 'המוח לא מוגדר', done: true }, 200);
         const out = res && res.text;
         let action;
         try {
           action = JSON.parse(out);
+          if (typeof action.done === 'undefined') action.done = true;
+          if (typeof action.action === 'undefined') action.action = null;
         } catch (e) {
-          action = { action: 'none', say: 'לא הבנתי, נסו שוב' };
+          action = { action: null, say: 'לא הבנתי, אפשר לחזור על זה?', done: false };
           if (body.debug) { action._status = res && res.status; action._raw = res && res.raw; }
         }
         return json(action);
       } catch (e) {
-        return json({ action: 'none', say: 'שגיאה זמנית', error: String(e) });
+        return json({ action: null, say: 'שגיאה זמנית, נסו שוב', done: true, error: String(e) });
       }
     }
 

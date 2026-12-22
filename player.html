@@ -145,9 +145,10 @@
   function onReady(){ready=true;}
   function onApiChange(){try{player.loadModule('captions');setCC();}catch(e){}}
 
-  // ---- voice agent (step 1: on-device speech + local understanding; LLM brain next) ----
+  // ---- conversational voice agent: press once → full voice dialogue until the task is done ----
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  var rec=null,listening=false;
+  var rec=null,listening=false,convo=[],convActive=false;
+  var HUB_URL='https://saba-hub.men3535.workers.dev';
   var listenEl=document.getElementById('listen'),lStatus=document.getElementById('lStatus'),lHeard=document.getElementById('lHeard'),lBtns=document.getElementById('lBtns'),lStop=document.getElementById('lStop');
   function showListen(st,hd){lStatus.textContent=st;lHeard.textContent=hd||'';lBtns.style.display='none';lStop.style.display='';listenEl.classList.add('show');}
   function hideListen(){listenEl.classList.remove('show');lBtns.style.display='none';pendingYes=null;}
@@ -155,44 +156,71 @@
   function askConfirm(st,hd,onYes){lStatus.textContent=st;lHeard.textContent=hd||'';pendingYes=onYes;lBtns.style.display='flex';lStop.style.display='none';listenEl.classList.add('show');speak(st);}
   function confirmYes(){var f=pendingYes;pendingYes=null;lBtns.style.display='none';if(f)f();}
   function confirmNo(){pendingYes=null;hideListen();}
-  function speak(t){try{var u=new SpeechSynthesisUtterance(t);u.lang='he-IL';var vs=speechSynthesis.getVoices();for(var i=0;i<vs.length;i++){if(/^he/i.test(vs[i].lang)){u.voice=vs[i];break;}}speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
+  // speak with a callback when done (onend, or a time-based guard if TTS is silent/slow)
+  function speak(t,cb){
+    var fired=false;function go(){if(fired)return;fired=true;if(cb)cb();}
+    try{
+      speechSynthesis.cancel();
+      if(!t){go();return;}
+      var u=new SpeechSynthesisUtterance(t);u.lang='he-IL';
+      var vs=speechSynthesis.getVoices();for(var i=0;i<vs.length;i++){if(/^he|^iw/i.test(vs[i].lang)){u.voice=vs[i];break;}}
+      u.onend=go;u.onerror=go;
+      speechSynthesis.speak(u);
+      setTimeout(go,Math.min(9000,1700+t.length*95));
+    }catch(e){go();}
+  }
   function talk(){
     if(!SR){alert('זיהוי דיבור נתמך בדפדפן כרום. במעטפת (APK) נוסיף גשר דיבור נייטיב.');return;}
-    if(listening){stopListen();return;}
+    if(convActive||listening){stopListen();return;}
     try{speechSynthesis.cancel();var _w=new SpeechSynthesisUtterance('.');_w.volume=0.01;speechSynthesis.speak(_w);}catch(e){}
+    convo=[];convActive=true;openMic();
+  }
+  function openMic(){
+    if(!convActive)return;
+    try{rec&&rec.abort&&rec.abort();}catch(e){}
     rec=new SR();rec.lang='he-IL';rec.interimResults=true;rec.maxAlternatives=1;rec.continuous=false;
     listening=true;showListen('מקשיב…','');
-    rec.onresult=function(e){var t='';for(var i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;showListen('שמעתי:',t);if(e.results[e.results.length-1].isFinal)handle(t);};
-    rec.onerror=function(){listening=false;hideListen();};
+    var sent=false;
+    rec.onresult=function(e){var t='';for(var i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;showListen('שמעתי:',t);if(e.results[e.results.length-1].isFinal&&!sent){sent=true;userSaid(t);}};
+    rec.onerror=function(){listening=false;};
     rec.onend=function(){listening=false;};
     try{rec.start();}catch(e){}
   }
-  function stopListen(){if(rec){try{rec.stop();}catch(e){}}listening=false;hideListen();}
-  var HUB_URL='https://saba-hub.men3535.workers.dev';
-  var CONFIRM={nextLesson:'להחליף לשיעור אחר?',goHome:'לחזור למסך הראשי?',search:'לחפש שיעור אחר?',playRabbi:'לעבור לרב אחר?'};
-  function handle(text){
+  function stopListen(){convActive=false;listening=false;if(rec){try{rec.stop();}catch(e){}}try{speechSynthesis.cancel();}catch(e){}hideListen();}
+  function userSaid(text){
     listening=false;try{rec.stop();}catch(e){}
+    convo.push({role:'user',content:text});
     showListen('רגע…',text);
-    askHub(text).then(function(a){
-      if(a && a.action && a.action!=='none'){ act(a,text); }
-      else { localFallback(text); }
-    }).catch(function(){ localFallback(text); });
+    askHub().then(function(a){reply(text,a);}).catch(function(){offlineReply(text);});
   }
-  function act(a,text){
-    if(CONFIRM.hasOwnProperty(a.action)){
-      var q=CONFIRM[a.action];
-      if(a.action==='playRabbi'&&a.name)q='לעבור ל'+a.name+'?';
-      if(a.action==='search'&&a.query)q='לחפש "'+a.query+'"?';
-      askConfirm(q,'אמרת: '+text,function(){ runAction(a); });
-      return;
-    }
-    runAction(a); showListen('אמרת: '+text, a.say||'בוצע ✓'); speak(a.say||''); setTimeout(hideListen,2600);
-  }
-  function askHub(text){
+  function askHub(){
     var playing=false,t=0,d=0;
     try{ playing=(player.getPlayerState()===1); t=Math.round(player.getCurrentTime()||0); d=Math.round(player.getDuration()||0);}catch(e){}
     return fetch(HUB_URL+'/brain',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({text:text,context:{screen:'player',playing:playing,time:t,duration:d}})}).then(function(r){return r.json();});
+      body:JSON.stringify({messages:convo,context:{screen:'player',playing:playing,time:t,duration:d}})}).then(function(r){return r.json();});
+  }
+  function reply(userText,a){
+    if(!a){offlineReply(userText);return;}
+    convo.push({role:'assistant',content:a.say||''});
+    if(a.action&&a.action!=='none')runAction(a);
+    showListen('אמרת: '+userText, a.say||'');
+    var finish=(a.done!==false);
+    speak(a.say||'', function(){
+      if(!convActive)return;
+      if(finish)endConvo(); else openMic();
+    });
+  }
+  function endConvo(){
+    convActive=false;listening=false;
+    showListen('לסיום','אם תרצה לדבר שוב — לחץ על הכפתור 🎙️');
+    setTimeout(hideListen,3400);
+  }
+  function offlineReply(userText){
+    var a=parseIntent(userText);
+    if(a&&a.confirm){convActive=false;askConfirm(a.confirm,'אמרת: '+userText,a.run);return;}
+    if(a){showListen('אמרת: '+userText,a.say||'בוצע');if(a.run)a.run();speak(a.say||'');}
+    else{showListen('לא הבנתי','נסו שוב');speak('לא הבנתי, נסו שוב');}
+    convActive=false;setTimeout(hideListen,2600);
   }
   function runAction(a){
     switch(a.action){
@@ -210,12 +238,6 @@
   }
   function setCaption(lang){ var i={he:0,es:1,off:2}[lang]; if(i!=null){ ccIdx=i; setCC(); } }
   function setSpeed(mode){ var want=(mode==='slow'); if(want!==slow) toggleSpeed(); }
-  function localFallback(text){
-    var a=parseIntent(text);
-    if(a&&a.confirm){askConfirm(a.confirm,'אמרת: '+text,a.run);}
-    else if(a){showListen('שמעתי:',text);a.run();speak(a.say);setTimeout(hideListen,1600);}
-    else{showListen('לא הבנתי, נסו שוב',text);speak('לא הבנתי, נסו שוב');setTimeout(hideListen,2200);}
-  }
   function parseIntent(raw){
     var t=(raw||'').trim(),has=function(re){return re.test(t);};
     if(has(/עצור|תעצור|הפסק|סטופ|עצרי/))return{say:'עוצר',run:function(){if(ready)player.pauseVideo();}};

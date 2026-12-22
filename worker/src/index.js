@@ -114,9 +114,34 @@ async function callGemini(key, sys, messages, modelOverride) {
   return { text: j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts[0].text, raw: j, status: status };
 }
 
+// ---- captions: pull YouTube's own caption text so we can render it ourselves, big & centered ----
+async function ytCaptions(videoId, lang, tlang) {
+  const pr = await fetch('https://www.youtube.com/youtubei/v1/player?key=AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ videoId: videoId, context: { client: { clientName: 'WEB', clientVersion: '2.20240101.00.00', hl: 'iw' } } })
+  });
+  const pj = await pr.json();
+  const tl = pj && pj.captions && pj.captions.playerCaptionsTracklistRenderer;
+  const tracks = (tl && tl.captionTracks) || [];
+  const list = tracks.map(function (x) { return { lang: x.languageCode, name: x.name && (x.name.simpleText || (x.name.runs && x.name.runs[0] && x.name.runs[0].text)), kind: x.kind || null }; });
+  if (!tracks.length) return { tracks: [], cues: [] };
+  let t = null;
+  for (let i = 0; i < tracks.length; i++) { if (tracks[i].languageCode === lang) { t = tracks[i]; break; } }
+  if (!t) t = tracks[0];
+  let url = t.baseUrl + '&fmt=json3';
+  if (tlang && t.languageCode !== tlang) url += '&tlang=' + tlang;
+  const cr = await fetch(url);
+  let cj = {};
+  try { cj = await cr.json(); } catch (e) { cj = {}; }
+  const cues = ((cj.events) || []).filter(function (e) { return e.segs; }).map(function (e) {
+    return { t: (e.tStartMs || 0) / 1000, d: (e.dDurationMs || 0) / 1000, x: e.segs.map(function (s) { return s.utf8 || ''; }).join('').replace(/\n/g, ' ').trim() };
+  }).filter(function (c) { return c.x; });
+  return { tracks: list, cues: cues };
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST,OPTIONS',
+  'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type'
 };
 function json(o, status) {
@@ -127,6 +152,15 @@ export default {
   async fetch(req, env) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url);
+
+    if (url.pathname === '/captions') {
+      const v = url.searchParams.get('v');
+      const lang = url.searchParams.get('lang') || 'iw';
+      const tlang = url.searchParams.get('tlang') || '';
+      if (!v) return json({ error: 'missing v' }, 400);
+      try { return json(await ytCaptions(v, lang, tlang)); }
+      catch (e) { return json({ tracks: [], cues: [], error: String(e) }); }
+    }
 
     if (url.pathname === '/models' && env.GEMINI_API_KEY) {
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + env.GEMINI_API_KEY);

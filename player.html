@@ -66,6 +66,18 @@
   #listen .lb.yes{background:var(--brand);color:#fff}
   #listen .lb.no{background:#333d4d;color:#fff}
   #listen .lstop{background:#333d4d;color:#fff;border:0;border-radius:12px;padding:9px 16px;font:inherit;font-size:16px;font-weight:700;cursor:pointer;flex:0 0 auto}
+  /* settings gear + panel */
+  #gear{position:absolute;z-index:7;top:16px;right:150px;width:52px;height:52px;border-radius:50%;background:rgba(0,0,0,.5);border:none;display:grid;place-items:center;cursor:pointer}
+  #gear svg{width:28px;height:28px;color:#fff}
+  #setp{position:absolute;z-index:13;top:16px;right:16px;width:360px;max-width:80%;background:rgba(14,18,24,.97);border:2px solid #2d3644;border-radius:20px;padding:18px 20px;color:#fff;display:none;box-shadow:0 12px 40px rgba(0,0,0,.6)}
+  #setp.show{display:block}
+  #setp h3{margin:0 0 4px;font-size:22px;font-weight:800}
+  #setp .grp{margin-top:16px}
+  #setp .glbl{font-size:17px;font-weight:700;color:#aeb8c6;margin-bottom:8px}
+  #setp .row{display:flex;gap:9px}
+  #setp .opt{flex:1;background:#222a35;color:#fff;border:2px solid #2d3644;border-radius:14px;padding:12px 6px;font:inherit;font-size:18px;font-weight:700;cursor:pointer}
+  #setp .opt.on{background:var(--brand);border-color:var(--brand)}
+  #setp .close{margin-top:18px;width:100%;background:#333d4d;color:#fff;border:0;border-radius:14px;padding:13px;font:inherit;font-size:19px;font-weight:800;cursor:pointer}
 </style>
 </head>
 <body>
@@ -79,6 +91,23 @@
          <span class="lbl">דברו איתי</span>
        </button>
        <span class="srcbadge"><span class="d"></span> יוטיוב</span>
+       <button id="gear" onclick="openSet()" aria-label="הגדרות כתוביות">
+         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 13a7.8 7.8 0 0 0 0-2l2-1.5-2-3.4-2.3 1a7.6 7.6 0 0 0-1.7-1l-.3-2.6h-4l-.3 2.6a7.6 7.6 0 0 0-1.7 1l-2.3-1-2 3.4 2 1.5a7.8 7.8 0 0 0 0 2l-2 1.5 2 3.4 2.3-1a7.6 7.6 0 0 0 1.7 1l.3 2.6h4l.3-2.6a7.6 7.6 0 0 0 1.7-1l2.3 1 2-3.4z"/></svg>
+       </button>
+       <div id="setp">
+         <h3>הגדרות כתוביות</h3>
+         <div class="grp"><div class="glbl">שפה</div><div class="row">
+           <button class="opt" id="lHe" onclick="setLang(0)">עברית</button>
+           <button class="opt" id="lEs" onclick="setLang(1)">ספרדית</button>
+           <button class="opt" id="lOff" onclick="setLang(2)">בלי</button>
+         </div></div>
+         <div class="grp"><div class="glbl">גודל כתוביות</div><div class="row">
+           <button class="opt" id="sz1" onclick="setCapSize(1)">רגיל</button>
+           <button class="opt" id="sz2" onclick="setCapSize(2)">גדול</button>
+           <button class="opt" id="sz3" onclick="setCapSize(3)">ענק</button>
+         </div></div>
+         <button class="close" onclick="closeSet()">סגור ✓</button>
+       </div>
        <div id="cap"></div>
        <div id="seekwrap"><div class="seekrow"><span class="seektime" id="tCur">0:00</span><div id="track"><div id="fill"></div><div id="knob"></div></div><span class="seektime" id="tDur">0:00</span></div></div>
        <div id="endp"><div class="t">השיעור הסתיים</div><button onclick="replay()">לצפות שוב</button></div>
@@ -257,15 +286,23 @@
     return null;
   }
 
-  var ccStates=['he','es','off'],ccIdx=0;
+  var ccStates=['he','es','off'],ccIdx=0,capSize=2;
   function cycleCC(){ccIdx=(ccIdx+1)%ccStates.length;setCC();}
+  function openSet(){syncSet();document.getElementById('setp').classList.add('show');}
+  function closeSet(){document.getElementById('setp').classList.remove('show');}
+  function setLang(i){ccIdx=i;setCC();syncSet();}
+  function setCapSize(n){capSize=n;setCC();syncSet();}
+  function syncSet(){
+    var ids=['lHe','lEs','lOff'];for(var i=0;i<3;i++)document.getElementById(ids[i]).classList.toggle('on',ccIdx===i);
+    var sz=['sz1','sz2','sz3'];for(var j=0;j<3;j++)document.getElementById(sz[j]).classList.toggle('on',capSize===j+1);
+  }
   function setCC(){
     var mode=ccStates[ccIdx];
     document.getElementById('ccText').textContent={he:'כתוביות עברית',es:'כתוביות ספרדית',off:'בלי כתוביות'}[mode];
     document.getElementById('cap').style.display='none';
     try{
       if(mode==='off'){player.setOption('captions','track',{});return;}
-      player.setOption('captions','fontSize',2);
+      player.setOption('captions','fontSize',capSize);
       if(mode==='he'){player.setOption('captions','reload',true);player.setOption('captions','track',{languageCode:'iw'});}
       if(mode==='es'){player.setOption('captions','reload',true);player.setOption('captions','track',{languageCode:'iw',translationLanguage:{languageCode:'es',languageName:'Spanish'}});}
     }catch(e){}

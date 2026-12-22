@@ -312,12 +312,18 @@ export default {
         else if (env.OPENAI_API_KEY) res = await callOpenAI(env.OPENAI_API_KEY, sys, messages);
         else if (env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, messages);
         else return json({ action: null, say: 'המוח לא מוגדר', done: true }, 200);
+        // gateway down / bad key / over quota -> fall back to the free Gemini so grandpa is never left without an answer
+        if (model === 'gateway' && (!res || res.status !== 200 || !res.text) && env.GEMINI_API_KEY) {
+          res = await callGemini(env.GEMINI_API_KEY, sys, messages, body.gmodel);
+          res.fellBack = true;
+        }
         const out = res && res.text;
         let action;
         try {
           action = JSON.parse(out);
           if (typeof action.done === 'undefined') action.done = true;
           if (typeof action.action === 'undefined') action.action = null;
+          if (body.debug) { action._model = model; action._fellBack = !!res.fellBack; }
         } catch (e) {
           action = { action: null, say: 'לא הבנתי, אפשר לחזור על זה?', done: false };
           if (body.debug) { action._status = res && res.status; action._raw = res && res.raw; }

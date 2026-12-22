@@ -75,6 +75,23 @@ async function callAnthropic(key, sys, messages) {
   return { text: j.content && j.content[0] && j.content[0].text, raw: j, status: r.status };
 }
 
+// Generic OpenAI-compatible gateway (e.g. bekalut.app) — one endpoint, any model, costs tracked on the gateway side.
+// Configured via secrets: GATEWAY_URL (base, e.g. https://bekalut.app/v1), GATEWAY_KEY, GATEWAY_MODEL.
+async function callGateway(base, key, model, sys, messages) {
+  const r = await fetch(base.replace(/\/+$/, '') + '/chat/completions', {
+    method: 'POST',
+    headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      model: model || 'gpt-4o-mini', temperature: 0.2,
+      messages: [{ role: 'system', content: sys }].concat(messages)
+    })
+  });
+  const j = await r.json();
+  let txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  if (txt) { const m = txt.match(/\{[\s\S]*\}/); if (m) txt = m[0]; } // tolerate models that wrap JSON in prose
+  return { text: txt, raw: j, status: r.status };
+}
+
 async function callGemini(key, sys, messages, modelOverride) {
   const model = modelOverride || 'gemini-flash-lite-latest';
   const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + key;
@@ -116,6 +133,20 @@ export default {
       return json(await r.json());
     }
 
+    // which engines are wired (no secrets leaked) — for the future admin panel and for quick checks
+    if (url.pathname === '/config') {
+      return json({
+        default: env.DEFAULT_MODEL || 'gemini',
+        providers: {
+          gemini: !!env.GEMINI_API_KEY,
+          openai: !!env.OPENAI_API_KEY,
+          claude: !!env.ANTHROPIC_API_KEY,
+          gateway: !!(env.GATEWAY_URL && env.GATEWAY_KEY)
+        },
+        gatewayModel: env.GATEWAY_MODEL || null
+      });
+    }
+
     if (url.pathname === '/brain' && req.method === 'POST') {
       try {
         const body = await req.json();
@@ -130,11 +161,13 @@ export default {
         const model = body.model || env.DEFAULT_MODEL || 'gemini';
         const sys = systemPrompt(ctx);
         let res;
-        if (model === 'claude' && env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, messages);
+        if (model === 'gateway' && env.GATEWAY_URL && env.GATEWAY_KEY) res = await callGateway(env.GATEWAY_URL, env.GATEWAY_KEY, env.GATEWAY_MODEL, sys, messages);
+        else if (model === 'claude' && env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, messages);
         else if (model === 'openai' && env.OPENAI_API_KEY) res = await callOpenAI(env.OPENAI_API_KEY, sys, messages);
         else if (model === 'gemini' && env.GEMINI_API_KEY) res = await callGemini(env.GEMINI_API_KEY, sys, messages, body.gmodel);
-        else if (env.OPENAI_API_KEY) res = await callOpenAI(env.OPENAI_API_KEY, sys, messages);
         else if (env.GEMINI_API_KEY) res = await callGemini(env.GEMINI_API_KEY, sys, messages, body.gmodel);
+        else if (env.GATEWAY_URL && env.GATEWAY_KEY) res = await callGateway(env.GATEWAY_URL, env.GATEWAY_KEY, env.GATEWAY_MODEL, sys, messages);
+        else if (env.OPENAI_API_KEY) res = await callOpenAI(env.OPENAI_API_KEY, sys, messages);
         else if (env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, messages);
         else return json({ action: null, say: 'המוח לא מוגדר', done: true }, 200);
         const out = res && res.text;

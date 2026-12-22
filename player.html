@@ -49,15 +49,23 @@
   .cbtn.primary{background:var(--brand);border-color:var(--brand);font-size:25px;font-weight:800;flex:1.5 1 0}
   .note{position:absolute;bottom:3px;left:0;right:0;text-align:center;color:#8a93a3;font-size:14px;z-index:11}
   .note a{color:#bcd3ee}
-  /* voice listening overlay */
-  #listen{position:absolute;inset:0;z-index:12;background:rgba(10,14,20,.92);display:none;flex-direction:column;align-items:center;justify-content:center;gap:22px;color:#fff}
+  /* voice listening bubble — small, floats over video, never covers it */
+  #listen{position:absolute;z-index:12;left:16px;bottom:16px;max-width:460px;
+    background:rgba(10,14,20,.92);border:2px solid var(--accent);border-radius:22px;
+    padding:16px 20px;display:none;flex-direction:row;align-items:center;gap:16px;color:#fff;
+    box-shadow:0 10px 34px rgba(0,0,0,.6)}
   #listen.show{display:flex}
-  #listen .lmic{width:128px;height:128px;border-radius:50%;background:var(--accent);display:grid;place-items:center;animation:pulse 1.4s infinite}
-  #listen .lmic svg{width:58px;height:58px;color:#fff}
-  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(200,134,43,.55)}100%{box-shadow:0 0 0 42px rgba(200,134,43,0)}}
-  #listen .lstatus{font-size:28px;font-weight:700;color:#cfd8e3}
-  #listen .lheard{font-size:36px;font-weight:800;max-width:82%;text-align:center;min-height:46px}
-  #listen .lstop{background:#333d4d;color:#fff;border:0;border-radius:16px;padding:14px 34px;font:inherit;font-size:22px;font-weight:700;cursor:pointer}
+  #listen .lmic{width:60px;height:60px;border-radius:50%;background:var(--accent);display:grid;place-items:center;flex:0 0 auto;animation:pulse 1.4s infinite}
+  #listen .lmic svg{width:30px;height:30px;color:#fff}
+  @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(200,134,43,.5)}100%{box-shadow:0 0 0 20px rgba(200,134,43,0)}}
+  #listen .ltext{display:flex;flex-direction:column;gap:3px;min-width:0}
+  #listen .lstatus{font-size:17px;font-weight:700;color:#cfd8e3}
+  #listen .lheard{font-size:23px;font-weight:800;line-height:1.2;overflow-wrap:anywhere}
+  #listen .lbtns{display:flex;gap:10px;margin-top:6px}
+  #listen .lb{border:0;border-radius:12px;padding:9px 20px;font:inherit;font-size:18px;font-weight:800;cursor:pointer}
+  #listen .lb.yes{background:var(--brand);color:#fff}
+  #listen .lb.no{background:#333d4d;color:#fff}
+  #listen .lstop{background:#333d4d;color:#fff;border:0;border-radius:12px;padding:9px 16px;font:inherit;font-size:16px;font-weight:700;cursor:pointer;flex:0 0 auto}
 </style>
 </head>
 <body>
@@ -76,9 +84,12 @@
        <div id="endp"><div class="t">השיעור הסתיים</div><button onclick="replay()">לצפות שוב</button></div>
        <div id="listen">
          <div class="lmic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1.8A3.2 3.2 0 0 0 8.8 5v6a3.2 3.2 0 0 0 6.4 0V5A3.2 3.2 0 0 0 12 1.8Z"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5V21M8.5 21h7"/></svg></div>
-         <div class="lstatus" id="lStatus">מקשיב…</div>
-         <div class="lheard" id="lHeard"></div>
-         <button class="lstop" onclick="stopListen()">ביטול</button>
+         <div class="ltext">
+           <div class="lstatus" id="lStatus">מקשיב…</div>
+           <div class="lheard" id="lHeard"></div>
+           <div class="lbtns" id="lBtns" style="display:none"><button class="lb yes" onclick="confirmYes()">כן</button><button class="lb no" onclick="confirmNo()">לא</button></div>
+         </div>
+         <button class="lstop" id="lStop" onclick="stopListen()">ביטול</button>
        </div>
      </div>
    </div>
@@ -137,9 +148,13 @@
   // ---- voice agent (step 1: on-device speech + local understanding; LLM brain next) ----
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var rec=null,listening=false;
-  var listenEl=document.getElementById('listen'),lStatus=document.getElementById('lStatus'),lHeard=document.getElementById('lHeard');
-  function showListen(st,hd){lStatus.textContent=st;lHeard.textContent=hd||'';listenEl.classList.add('show');}
-  function hideListen(){listenEl.classList.remove('show');}
+  var listenEl=document.getElementById('listen'),lStatus=document.getElementById('lStatus'),lHeard=document.getElementById('lHeard'),lBtns=document.getElementById('lBtns'),lStop=document.getElementById('lStop');
+  function showListen(st,hd){lStatus.textContent=st;lHeard.textContent=hd||'';lBtns.style.display='none';lStop.style.display='';listenEl.classList.add('show');}
+  function hideListen(){listenEl.classList.remove('show');lBtns.style.display='none';pendingYes=null;}
+  var pendingYes=null;
+  function askConfirm(st,hd,onYes){lStatus.textContent=st;lHeard.textContent=hd||'';pendingYes=onYes;lBtns.style.display='flex';lStop.style.display='none';listenEl.classList.add('show');speak(st);}
+  function confirmYes(){var f=pendingYes;pendingYes=null;lBtns.style.display='none';if(f)f();}
+  function confirmNo(){pendingYes=null;hideListen();}
   function speak(t){try{var u=new SpeechSynthesisUtterance(t);u.lang='he-IL';var vs=speechSynthesis.getVoices();for(var i=0;i<vs.length;i++){if(/^he/i.test(vs[i].lang)){u.voice=vs[i];break;}}speechSynthesis.cancel();speechSynthesis.speak(u);}catch(e){}}
   function talk(){
     if(!SR){alert('זיהוי דיבור נתמך בדפדפן כרום. במעטפת (APK) נוסיף גשר דיבור נייטיב.');return;}
@@ -154,13 +169,24 @@
   }
   function stopListen(){if(rec){try{rec.stop();}catch(e){}}listening=false;hideListen();}
   var HUB_URL='https://saba-hub.men3535.workers.dev';
+  var CONFIRM={nextLesson:'להחליף לשיעור אחר?',goHome:'לחזור למסך הראשי?',search:'לחפש שיעור אחר?',playRabbi:'לעבור לרב אחר?'};
   function handle(text){
     listening=false;try{rec.stop();}catch(e){}
     showListen('רגע…',text);
     askHub(text).then(function(a){
-      if(a && a.action && a.action!=='none'){ runAction(a); showListen('אמרת: '+text, a.say||'בוצע ✓'); speak(a.say||''); setTimeout(hideListen,2600); }
+      if(a && a.action && a.action!=='none'){ act(a,text); }
       else { localFallback(text); }
     }).catch(function(){ localFallback(text); });
+  }
+  function act(a,text){
+    if(CONFIRM.hasOwnProperty(a.action)){
+      var q=CONFIRM[a.action];
+      if(a.action==='playRabbi'&&a.name)q='לעבור ל'+a.name+'?';
+      if(a.action==='search'&&a.query)q='לחפש "'+a.query+'"?';
+      askConfirm(q,'אמרת: '+text,function(){ runAction(a); });
+      return;
+    }
+    runAction(a); showListen('אמרת: '+text, a.say||'בוצע ✓'); speak(a.say||''); setTimeout(hideListen,2600);
   }
   function askHub(text){
     var playing=false,t=0,d=0;
@@ -186,7 +212,8 @@
   function setSpeed(mode){ var want=(mode==='slow'); if(want!==slow) toggleSpeed(); }
   function localFallback(text){
     var a=parseIntent(text);
-    if(a){showListen('שמעתי:',text);a.run();speak(a.say);setTimeout(hideListen,1600);}
+    if(a&&a.confirm){askConfirm(a.confirm,'אמרת: '+text,a.run);}
+    else if(a){showListen('שמעתי:',text);a.run();speak(a.say);setTimeout(hideListen,1600);}
     else{showListen('לא הבנתי, נסו שוב',text);speak('לא הבנתי, נסו שוב');setTimeout(hideListen,2200);}
   }
   function parseIntent(raw){
@@ -202,9 +229,9 @@
     if(has(/ספרד/))return{say:'כתוביות בספרדית',run:function(){ccIdx=1;setCC();}};
     if(has(/בלי כתוב|כבה כתוב|תוריד כתוב|בלי תרגום/))return{say:'בלי כתוביות',run:function(){ccIdx=2;setCC();}};
     if(has(/כתוב|עברית/))return{say:'כתוביות בעברית',run:function(){ccIdx=0;setCC();}};
-    if(has(/בית|תפריט|מסך ראשי|רשימה|צא/))return{say:'חוזר למסך הראשי',run:function(){location.href='index.html';}};
-    if(has(/שיעור אחר|הבא|משהו אחר/))return{say:'שיעור אחר',run:function(){nextVideo();}};
-    if(has(/חזרה/))return{say:'חוזר למסך הראשי',run:function(){location.href='index.html';}};
+    if(has(/בית|תפריט|מסך ראשי|רשימה|צא/))return{confirm:'לחזור למסך הראשי?',run:function(){location.href='index.html';}};
+    if(has(/שיעור אחר|הבא|משהו אחר/))return{confirm:'להחליף לשיעור אחר?',run:function(){nextVideo();}};
+    if(has(/חזרה/))return{confirm:'לחזור למסך הראשי?',run:function(){location.href='index.html';}};
     return null;
   }
 
@@ -218,10 +245,9 @@
       if(mode==='off'){player.setOption('captions','track',{});return;}
       player.setOption('captions','fontSize',2);
       if(mode==='he'){player.setOption('captions','reload',true);player.setOption('captions','track',{languageCode:'iw'});}
-      if(mode==='es'){player.setOption('captions','track',{languageCode:'iw',translationLanguage:{languageCode:'es',languageName:'Spanish'}});setTimeout(checkEs,1400);}
+      if(mode==='es'){player.setOption('captions','reload',true);player.setOption('captions','track',{languageCode:'iw',translationLanguage:{languageCode:'es',languageName:'Spanish'}});}
     }catch(e){}
   }
-  function checkEs(){try{var tl=player.getOption('captions','tracklist');if(!tl||!tl.length){var c=document.getElementById('cap');c.textContent='אין כתוביות לשיעור זה לתרגום';c.style.display='block';}}catch(e){}}
 
   var slow=false;
   function toggleSpeed(){if(!ready)return;slow=!slow;player.setPlaybackRate(slow?0.75:1);

@@ -9,3 +9,12 @@ workers_dev = true
 
 [vars]
 DEFAULT_MODEL = "gemini"
+
+# Shared state for video-call invites + admin settings
+[[durable_objects.bindings]]
+name = "HUB"
+class_name = "Hub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Hub"]

@@ -139,6 +139,68 @@ async function ytCaptions(videoId, lang, tlang) {
   return { tracks: list, cues: cues };
 }
 
+// ---- YouTube Data API (real content: search, channels, videos) ----
+async function ytApi(path, params, key) {
+  const u = new URL('https://www.googleapis.com/youtube/v3/' + path);
+  Object.keys(params).forEach(function (k) { u.searchParams.set(k, params[k]); });
+  u.searchParams.set('key', key);
+  const r = await fetch(u.toString());
+  return { status: r.status, body: await r.json() };
+}
+function ytItems(body) {
+  return ((body && body.items) || []).map(function (it) {
+    const sn = it.snippet || {};
+    const vid = (it.id && it.id.videoId) || (sn.resourceId && sn.resourceId.videoId) || (typeof it.id === 'string' ? it.id : '');
+    const th = sn.thumbnails || {};
+    const thumb = ((th.high || th.medium || th.default) || {}).url || '';
+    return { id: vid, title: sn.title || '', channel: sn.channelTitle || '', thumb: thumb, published: sn.publishedAt || '' };
+  }).filter(function (x) { return x.id && typeof x.id === 'string'; });
+}
+
+// ---- Durable Object: shared hub state (video-call invites + admin settings) ----
+export class Hub {
+  constructor(state) { this.state = state; }
+  async fetch(req) {
+    const url = new URL(req.url);
+    const p = url.pathname;
+    const reply = function (o) { return new Response(JSON.stringify(o), { headers: { 'Content-Type': 'application/json' } }); };
+    let body = {};
+    if (req.method === 'POST') { try { body = await req.json(); } catch (e) { body = {}; } }
+    if (p === '/call/invite') {
+      const call = {
+        from: String(body.from || 'המשפחה').slice(0, 60),
+        room: String(body.room || ('saba-' + Math.random().toString(36).slice(2, 9))).replace(/[^a-zA-Z0-9\-]/g, '').slice(0, 40),
+        at: Date.now()
+      };
+      await this.state.storage.put('call', call);
+      return reply({ active: true, from: call.from, room: call.room });
+    }
+    if (p === '/call/active') {
+      const call = await this.state.storage.get('call');
+      if (call && Date.now() - call.at > 180000) { await this.state.storage.delete('call'); return reply({ active: false }); }
+      return reply(call ? { active: true, from: call.from, room: call.room, at: call.at } : { active: false });
+    }
+    if (p === '/call/end') { await this.state.storage.delete('call'); return reply({ active: false }); }
+    if (p === '/settings/get') { return reply((await this.state.storage.get('settings')) || {}); }
+    if (p === '/settings/set') {
+      const s = (await this.state.storage.get('settings')) || {};
+      const next = Object.assign(s, body.settings || {});
+      await this.state.storage.put('settings', next);
+      return reply(next);
+    }
+    return new Response('hub do: not found', { status: 404 });
+  }
+}
+function hubStub(env) { return env.HUB.get(env.HUB.idFromName('saba')); }
+async function hubCall(env, path, bodyObj) {
+  const r = await hubStub(env).fetch(new Request('https://do' + path, {
+    method: bodyObj ? 'POST' : 'GET',
+    headers: { 'Content-Type': 'application/json' },
+    body: bodyObj ? JSON.stringify(bodyObj) : undefined
+  }));
+  return r.json();
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
@@ -149,9 +211,53 @@ function json(o, status) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ectx) {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url);
+
+    // ---- real content via YouTube Data API (key is a server secret) ----
+    if (url.pathname.startsWith('/yt/')) {
+      if (!env.YOUTUBE_API_KEY) return json({ items: [], error: 'no_key', message: 'מפתח YouTube עדיין לא הוגדר' });
+      const cache = caches.default;
+      const cacheKey = new Request(url.toString());
+      const hit = await cache.match(cacheKey);
+      if (hit) return hit;
+      let out;
+      try {
+        if (url.pathname === '/yt/search') {
+          const params = { part: 'snippet', type: 'video', maxResults: '24', q: url.searchParams.get('q') || '', relevanceLanguage: 'iw', regionCode: 'IL', safeSearch: 'strict' };
+          const ch = url.searchParams.get('channel'); if (ch) { params.channelId = ch; params.order = 'date'; }
+          const r = await ytApi('search', params, env.YOUTUBE_API_KEY);
+          out = { items: ytItems(r.body), error: r.body.error ? r.body.error.message : null };
+        } else if (url.pathname === '/yt/channel') {
+          const r = await ytApi('search', { part: 'snippet', type: 'video', channelId: url.searchParams.get('id') || '', order: 'date', maxResults: '24' }, env.YOUTUBE_API_KEY);
+          out = { items: ytItems(r.body), error: r.body.error ? r.body.error.message : null };
+        } else if (url.pathname === '/yt/video') {
+          const r = await ytApi('videos', { part: 'snippet', id: url.searchParams.get('id') || '' }, env.YOUTUBE_API_KEY);
+          out = { items: ytItems(r.body), error: r.body.error ? r.body.error.message : null };
+        } else { out = { items: [], error: 'unknown route' }; }
+      } catch (e) { out = { items: [], error: String(e) }; }
+      const resp = json(out);
+      if (!out.error && out.items && out.items.length) {
+        ectx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(out), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'max-age=3600' } })));
+      }
+      return resp;
+    }
+
+    // ---- video-call invites (family -> grandpa's home screen) ----
+    if (url.pathname.startsWith('/call/')) {
+      const bodyObj = req.method === 'POST' ? await req.json().catch(function () { return {}; }) : null;
+      const data = await hubCall(env, url.pathname, bodyObj);
+      return json(data);
+    }
+
+    // ---- admin settings (read open; write needs ADMIN_PASSWORD) ----
+    if (url.pathname === '/settings/get') { return json(await hubCall(env, '/settings/get')); }
+    if (url.pathname === '/settings/set' && req.method === 'POST') {
+      const b = await req.json().catch(function () { return {}; });
+      if (!env.ADMIN_PASSWORD || b.password !== env.ADMIN_PASSWORD) return json({ error: 'סיסמה שגויה' }, 403);
+      return json(await hubCall(env, '/settings/set', { settings: b.settings || {} }));
+    }
 
     if (url.pathname === '/captions') {
       const v = url.searchParams.get('v');
@@ -192,7 +298,9 @@ export default {
           return { role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 500) };
         });
         const ctx = body.context || {};
-        const model = body.model || env.DEFAULT_MODEL || 'gemini';
+        let smodel = null;
+        try { const s = await hubCall(env, '/settings/get'); smodel = s && s.model; } catch (e) { }
+        const model = body.model || smodel || env.DEFAULT_MODEL || 'gemini';
         const sys = systemPrompt(ctx);
         let res;
         if (model === 'gateway' && env.GATEWAY_URL && env.GATEWAY_KEY) res = await callGateway(env.GATEWAY_URL, env.GATEWAY_KEY, env.GATEWAY_MODEL, sys, messages);

@@ -43,7 +43,7 @@ async function callOpenAI(key, sys, text) {
     })
   });
   const j = await r.json();
-  return j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+  return { text: j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content, raw: j, status: r.status };
 }
 
 async function callAnthropic(key, sys, text) {
@@ -56,20 +56,26 @@ async function callAnthropic(key, sys, text) {
     })
   });
   const j = await r.json();
-  return j.content && j.content[0] && j.content[0].text;
+  return { text: j.content && j.content[0] && j.content[0].text, raw: j, status: r.status };
 }
 
-async function callGemini(key, sys, text) {
-  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=' + key, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      systemInstruction: { parts: [{ text: sys }] },
-      generationConfig: { temperature: 0, responseMimeType: 'application/json' },
-      contents: [{ role: 'user', parts: [{ text: text }] }]
-    })
+async function callGemini(key, sys, text, modelOverride) {
+  const model = modelOverride || 'gemini-flash-lite-latest';
+  const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent?key=' + key;
+  const body = JSON.stringify({
+    systemInstruction: { parts: [{ text: sys }] },
+    generationConfig: { temperature: 0, responseMimeType: 'application/json' },
+    contents: [{ role: 'user', parts: [{ text: text }] }]
   });
-  const j = await r.json();
-  return j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts[0].text;
+  let j = null, status = 0;
+  for (let i = 0; i < 3; i++) {
+    const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+    status = r.status;
+    j = await r.json();
+    if (status !== 503 && status !== 429) break;
+    await new Promise(function (res) { setTimeout(res, 400 * (i + 1)); });
+  }
+  return { text: j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts[0].text, raw: j, status: status };
 }
 
 const CORS = {
@@ -86,6 +92,11 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     const url = new URL(req.url);
 
+    if (url.pathname === '/models' && env.GEMINI_API_KEY) {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + env.GEMINI_API_KEY);
+      return json(await r.json());
+    }
+
     if (url.pathname === '/brain' && req.method === 'POST') {
       try {
         const body = await req.json();
@@ -93,15 +104,21 @@ export default {
         const ctx = body.context || {};
         const model = body.model || env.DEFAULT_MODEL || 'gpt';
         const sys = systemPrompt(ctx);
-        let out;
-        if (model === 'claude' && env.ANTHROPIC_API_KEY) out = await callAnthropic(env.ANTHROPIC_API_KEY, sys, text);
-        else if (model === 'gemini' && env.GEMINI_API_KEY) out = await callGemini(env.GEMINI_API_KEY, sys, text);
-        else if (env.OPENAI_API_KEY) out = await callOpenAI(env.OPENAI_API_KEY, sys, text);
-        else if (env.GEMINI_API_KEY) out = await callGemini(env.GEMINI_API_KEY, sys, text);
-        else if (env.ANTHROPIC_API_KEY) out = await callAnthropic(env.ANTHROPIC_API_KEY, sys, text);
+        let res;
+        if (model === 'claude' && env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, text);
+        else if (model === 'gemini' && env.GEMINI_API_KEY) res = await callGemini(env.GEMINI_API_KEY, sys, text, body.gmodel);
+        else if (env.OPENAI_API_KEY) res = await callOpenAI(env.OPENAI_API_KEY, sys, text);
+        else if (env.GEMINI_API_KEY) res = await callGemini(env.GEMINI_API_KEY, sys, text, body.gmodel);
+        else if (env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, text);
         else return json({ action: 'none', say: 'המוח לא מוגדר' }, 200);
+        const out = res && res.text;
         let action;
-        try { action = JSON.parse(out); } catch (e) { action = { action: 'none', say: 'לא הבנתי, נסו שוב' }; }
+        try {
+          action = JSON.parse(out);
+        } catch (e) {
+          action = { action: 'none', say: 'לא הבנתי, נסו שוב' };
+          if (body.debug) { action._status = res && res.status; action._raw = res && res.raw; }
+        }
         return json(action);
       } catch (e) {
         return json({ action: 'none', say: 'שגיאה זמנית', error: String(e) });

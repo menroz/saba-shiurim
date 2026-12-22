@@ -152,8 +152,38 @@
     try{rec.start();}catch(e){}
   }
   function stopListen(){if(rec){try{rec.stop();}catch(e){}}listening=false;hideListen();}
+  var HUB_URL='https://saba-hub.men3535.workers.dev';
   function handle(text){
     listening=false;try{rec.stop();}catch(e){}
+    showListen('רגע…',text);
+    askHub(text).then(function(a){
+      if(a && a.action && a.action!=='none'){ runAction(a); showListen('שמעתי:',text); speak(a.say||''); setTimeout(hideListen,1600); }
+      else { localFallback(text); }
+    }).catch(function(){ localFallback(text); });
+  }
+  function askHub(text){
+    var playing=false,t=0,d=0;
+    try{ playing=(player.getPlayerState()===1); t=Math.round(player.getCurrentTime()||0); d=Math.round(player.getDuration()||0);}catch(e){}
+    return fetch(HUB_URL+'/brain',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({text:text,context:{screen:'player',playing:playing,time:t,duration:d}})}).then(function(r){return r.json();});
+  }
+  function runAction(a){
+    switch(a.action){
+      case 'pause': if(ready)player.pauseVideo(); break;
+      case 'play': if(ready)player.playVideo(); break;
+      case 'seek': seekBy(Number(a.deltaSeconds)||0); break;
+      case 'volume': vol(Number(a.delta)||10); break;
+      case 'captions': setCaption(a.lang); break;
+      case 'speed': setSpeed(a.mode); break;
+      case 'nextLesson': nextVideo(); break;
+      case 'goHome': location.href='index.html'; break;
+      case 'search': location.href='index.html'+(a.query?('?q='+encodeURIComponent(a.query)):''); break;
+      case 'playRabbi': location.href='index.html'+(a.name?('?rabbi='+encodeURIComponent(a.name)):''); break;
+    }
+  }
+  function setCaption(lang){ var i={he:0,es:1,off:2}[lang]; if(i!=null){ ccIdx=i; setCC(); } }
+  function setSpeed(mode){ var want=(mode==='slow'); if(want!==slow) toggleSpeed(); }
+  function localFallback(text){
     var a=parseIntent(text);
     if(a){showListen('שמעתי:',text);a.run();speak(a.say);setTimeout(hideListen,1600);}
     else{showListen('לא הבנתי, נסו שוב',text);speak('לא הבנתי, נסו שוב');setTimeout(hideListen,2200);}

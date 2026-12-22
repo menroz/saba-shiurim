@@ -261,8 +261,8 @@
       case 'speed': setSpeed(a.mode); break;
       case 'nextLesson': nextVideo(); break;
       case 'goHome': location.href='index.html'; break;
-      case 'search': location.href='index.html'+(a.query?('?q='+encodeURIComponent(a.query)):''); break;
-      case 'playRabbi': location.href='index.html'+(a.name?('?rabbi='+encodeURIComponent(a.name)):''); break;
+      case 'search': location.href='results.html'+(a.query?('?q='+encodeURIComponent(a.query)):''); break;
+      case 'playRabbi': location.href='results.html'+(a.name?('?q='+encodeURIComponent(a.name)+'&title='+encodeURIComponent(a.name)):''); break;
     }
   }
   function setCaption(lang){ var i={he:0,es:1,off:2}[lang]; if(i!=null){ ccIdx=i; setCC(); } }
@@ -286,7 +286,7 @@
     return null;
   }
 
-  var ccStates=['he','es','off'],ccIdx=0,capSize=2;
+  var ccStates=['he','es','off'],ccIdx=(new URLSearchParams(location.search).get('cc')==='1'?0:2),capSize=2;
   function cycleCC(){ccIdx=(ccIdx+1)%ccStates.length;setCC();}
   function openSet(){syncSet();document.getElementById('setp').classList.add('show');}
   function closeSet(){document.getElementById('setp').classList.remove('show');}

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>שיעורים</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#F4F1EA;--card:#FFF;--ink:#1C2230;--ink-soft:#4A5467;--line:#E3DFD4;--brand:#1E5A9C;--accent:#C8862B;--shadow:0 6px 20px rgba(28,34,48,.08);--radius:22px}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#0b0d12}
+  #app{position:absolute;left:50%;top:50%;width:1600px;height:1000px;transform-origin:center center;background:var(--bg);
+    overflow:hidden;display:flex;flex-direction:column;font-family:"Rubik",system-ui,Arial,sans-serif;color:var(--ink);font-size:24px}
+  #app button{font-family:inherit}
+  .head{flex:0 0 auto;display:flex;align-items:center;gap:16px;padding:20px 30px;border-bottom:2px solid var(--line);background:#fff}
+  .back{flex:0 0 auto;background:var(--brand);color:#fff;border:none;border-radius:16px;padding:14px 22px;font-size:22px;font-weight:800;cursor:pointer;display:flex;align-items:center;gap:10px}
+  .back svg{width:26px;height:26px}
+  .srch{flex:1;display:flex;gap:10px}
+  .srch input{flex:1;font:inherit;font-size:24px;padding:14px 20px;border-radius:16px;border:2px solid var(--line);background:#fff;color:var(--ink)}
+  .srch button{background:var(--accent);color:#fff;border:none;border-radius:16px;padding:0 24px;font-size:22px;font-weight:800;cursor:pointer}
+  .title{flex:0 0 auto;padding:14px 32px 2px;font-size:28px;font-weight:800}
+  .grid{flex:1;min-height:0;overflow-y:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:22px;padding:18px 30px 30px;align-content:start}
+  .rcard{background:var(--card);border:2px solid var(--line);border-radius:18px;overflow:hidden;box-shadow:var(--shadow);cursor:pointer}
+  .rcard .th{aspect-ratio:16/9;background:#11161f;position:relative;display:grid;place-items:center}
+  .rcard .th img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .rcard .th svg{width:46px;height:46px;color:#fff;position:relative;z-index:2;filter:drop-shadow(0 1px 4px rgba(0,0,0,.6))}
+  .rcard .th .src{position:absolute;z-index:2;top:9px;left:9px;background:rgba(0,0,0,.62);color:#fff;font-size:14px;font-weight:700;padding:4px 11px;border-radius:999px}
+  .rcard .info{padding:12px 16px 14px}
+  .rcard .rt{font-size:21px;font-weight:700;line-height:1.25}
+  .rcard .rr{font-size:17px;color:var(--ink-soft);margin-top:3px}
+  .state{grid-column:1/-1;text-align:center;color:var(--ink-soft);font-size:26px;font-weight:600;padding:60px 20px;line-height:1.5}
+  a.cardlink{text-decoration:none;color:inherit;display:block}
+</style>
+</head>
+<body>
+ <div id="app">
+   <div class="head">
+     <button class="back" onclick="location.href='index.html'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg> חזרה</button>
+     <div class="srch"><input id="q" type="text" placeholder="חיפוש שיעור…"><button onclick="go()">חפש</button></div>
+   </div>
+   <div class="title" id="title">שיעורים</div>
+   <div class="grid" id="grid"><div class="state">טוען…</div></div>
+ </div>
+<script>
+  function fit(){var s=Math.min(window.innerWidth/1600,window.innerHeight/1000);
+    document.getElementById('app').style.transform='translate(-50%,-50%) scale('+s+')';}
+  window.addEventListener('resize',fit);window.addEventListener('orientationchange',fit);fit();
+
+  var HUB='https://saba-hub.men3535.workers.dev';
+  var P=new URLSearchParams(location.search);
+  var q=P.get('q')||'', channel=P.get('channel')||'', title=P.get('title')||q||'שיעורים', cc=P.get('cc')==='1';
+  document.getElementById('title').textContent=title;
+  if(q)document.getElementById('q').value=q;
+
+  function go(){var v=document.getElementById('q').value.trim();if(v)location.href='results.html?q='+encodeURIComponent(v)+(cc?'&cc=1':'');}
+  document.getElementById('q').addEventListener('keydown',function(e){if(e.key==='Enter')go();});
+
+  function esc(s){return String(s||'').replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+  function card(x){
+    var href='player.html?v='+encodeURIComponent(x.id)+(cc?'&cc=1':'');
+    return '<a class="cardlink" href="'+href+'"><div class="rcard"><div class="th">'+
+      '<img src="'+(x.thumb||('https://i.ytimg.com/vi/'+x.id+'/hqdefault.jpg'))+'" alt="" onerror="this.style.display=\'none\'">'+
+      '<span class="src">יוטיוב</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>'+
+      '<div class="info"><div class="rt">'+esc(x.title)+'</div><div class="rr">'+esc(x.channel)+'</div></div></div></a>';
+  }
+  function show(html){document.getElementById('grid').innerHTML=html;}
+  function state(msg){show('<div class="state">'+msg+'</div>');}
+
+  var ep = channel ? (HUB+'/yt/channel?id='+encodeURIComponent(channel)) : (HUB+'/yt/search?q='+encodeURIComponent(q||title));
+  fetch(ep).then(function(r){return r.json();}).then(function(d){
+    if(d.error==='no_key'){state('החיפוש ביוטיוב יופעל ברגע שנחבר את מפתח ה-YouTube.<br>בינתיים אפשר לצפות בשיעורים שבמסך הבית.');return;}
+    if(d.error){state('לא הצלחנו לחפש כרגע. נסו שוב בעוד רגע.');return;}
+    if(!d.items||!d.items.length){state('לא נמצאו שיעורים. נסו מילה אחרת.');return;}
+    show(d.items.map(card).join(''));
+  }).catch(function(){state('אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.');});
+</script>
+</body>
+</html>

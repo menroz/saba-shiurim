@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ניהול — השיעורים של סבא</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0E1218;--card:#161B23;--ink:#fff;--soft:#aeb8c6;--line:#2d3644;--brand:#1E5A9C;--accent:#C8862B;--ok:#2e8b57;--bad:#c0392b}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font-family:"Rubik",system-ui,Arial,sans-serif}
+  .wrap{max-width:720px;margin:0 auto;padding:24px 18px 60px}
+  h1{font-size:28px;margin:0 0 4px}
+  .sub{color:var(--soft);margin:0 0 20px}
+  .card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:18px 20px;margin-bottom:18px}
+  .card h2{font-size:21px;margin:0 0 12px}
+  label{display:block;font-size:16px;color:var(--soft);margin:10px 0 6px}
+  input,select{width:100%;font:inherit;font-size:18px;padding:12px 14px;border-radius:12px;border:2px solid var(--line);background:#0E1218;color:#fff}
+  .row{display:flex;gap:10px;flex-wrap:wrap}
+  .opt{flex:1;min-width:120px}
+  button{font:inherit;font-weight:800;border:none;border-radius:12px;padding:13px 20px;cursor:pointer;color:#fff}
+  .b-save{background:var(--brand)}.b-call{background:var(--ok)}.b-end{background:var(--bad)}.b-ghost{background:#333d4d}
+  .pill{display:inline-block;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:700;margin:3px 4px 0}
+  .on{background:rgba(46,139,87,.25);color:#7fe0a6}.offp{background:#2a2f38;color:#8a93a3}
+  .msg{font-size:15px;margin-top:10px;min-height:20px}
+  .gate{max-width:420px;margin:60px auto;text-align:center}
+  #main{display:none}
+  a{color:#bcd3ee}
+</style>
+</head>
+<body>
+ <div class="wrap">
+   <div class="gate" id="gate">
+     <h1>כניסת ניהול</h1>
+     <p class="sub">הזן סיסמה כדי להיכנס</p>
+     <input id="pw" type="password" placeholder="סיסמה" onkeydown="if(event.key==='Enter')enter()">
+     <div style="margin-top:12px"><button class="b-save" onclick="enter()">כניסה</button></div>
+     <div class="msg" id="gmsg"></div>
+   </div>
+
+   <div id="main">
+     <h1>ניהול — השיעורים של סבא</h1>
+     <p class="sub">פאנל פרטי. אל תשתפו את הקישור.</p>
+
+     <div class="card">
+       <h2>מנוע ה-AI</h2>
+       <label>בחר מנוע לעוזר הקולי</label>
+       <select id="model">
+         <option value="">ברירת מחדל של השרת</option>
+         <option value="gemini">Gemini (חינמי)</option>
+         <option value="gateway">דרך bekalut (שער)</option>
+         <option value="openai">GPT</option>
+         <option value="claude">Claude</option>
+       </select>
+       <div style="margin-top:12px"><button class="b-save" onclick="saveModel()">שמור</button></div>
+       <div class="msg" id="mmsg"></div>
+       <div id="providers"></div>
+     </div>
+
+     <div class="card">
+       <h2>שיחת וידאו עם סבא</h2>
+       <p class="sub" style="margin:0 0 10px">פתיחת שיחה: סבא יראה כפתור גדול "הצטרף לשיחה".</p>
+       <label>השם שסבא יראה</label>
+       <input id="callFrom" type="text" placeholder="לדוגמה: מנחם">
+       <div class="row" style="margin-top:12px">
+         <button class="b-call opt" onclick="startCall()">התקשר לסבא</button>
+         <button class="b-end opt" onclick="endCall()">סיים שיחה</button>
+       </div>
+       <div class="msg" id="cmsg"></div>
+     </div>
+
+     <div class="card">
+       <h2>מצב מערכת</h2>
+       <div id="status" class="sub">טוען…</div>
+       <div style="margin-top:10px"><button class="b-ghost" onclick="loadStatus()">רענן</button></div>
+     </div>
+   </div>
+ </div>
+<script>
+  var HUB='https://saba-hub.men3535.workers.dev';
+  var PW='';
+  function enter(){PW=document.getElementById('pw').value||'';if(!PW){return;}
+    document.getElementById('gate').style.display='none';document.getElementById('main').style.display='block';
+    loadStatus();loadSettings();}
+  function loadSettings(){fetch(HUB+'/settings/get').then(function(r){return r.json();}).then(function(s){if(s&&s.model)document.getElementById('model').value=s.model;}).catch(function(){});}
+  function saveModel(){
+    var m=document.getElementById('model').value;
+    fetch(HUB+'/settings/set',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:PW,settings:{model:m}})})
+    .then(function(r){return r.json();}).then(function(d){
+      document.getElementById('mmsg').textContent=d.error?('שגיאה: '+d.error):'נשמר ✓ (המנוע: '+(m||'ברירת מחדל')+')';
+    }).catch(function(){document.getElementById('mmsg').textContent='אין חיבור כרגע.';});
+  }
+  function startCall(){
+    var from=(document.getElementById('callFrom').value||'המשפחה').trim();
+    fetch(HUB+'/call/invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:from})})
+    .then(function(r){return r.json();}).then(function(d){
+      document.getElementById('cmsg').textContent='מצלצל אצל סבא… (חדר: '+d.room+'). פתח את השיחה בצד שלך:';
+      var url='call.html?room='+encodeURIComponent(d.room)+'&name='+encodeURIComponent(from)+'&from='+encodeURIComponent('סבא')+'&caller=1';
+      window.open(url,'_blank');
+    }).catch(function(){document.getElementById('cmsg').textContent='אין חיבור כרגע.';});
+  }
+  function endCall(){fetch(HUB+'/call/end',{method:'POST'}).then(function(){document.getElementById('cmsg').textContent='השיחה סומנה כהסתיימה.';});}
+  function loadStatus(){
+    Promise.all([fetch(HUB+'/config').then(function(r){return r.json();}),fetch(HUB+'/call/active').then(function(r){return r.json();})])
+    .then(function(a){var c=a[0],call=a[1];
+      var p=c.providers||{};
+      var pills=Object.keys(p).map(function(k){return '<span class="pill '+(p[k]?'on':'offp')+'">'+k+(p[k]?' ✓':' —')+'</span>';}).join('');
+      document.getElementById('providers').innerHTML='<div style="margin-top:12px">'+pills+'</div>';
+      document.getElementById('status').innerHTML='מנוע ברירת מחדל: <b>'+(c.default||'?')+'</b><br>שיחה פעילה כעת: <b>'+(call.active?('כן — '+call.from):'לא')+'</b>';
+    }).catch(function(){document.getElementById('status').textContent='אין חיבור כרגע.';});
+  }
+</script>
+</body>
+</html>

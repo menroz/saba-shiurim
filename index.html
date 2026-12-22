@@ -8,7 +8,11 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <style>
-  :root{--bg:#F4F1EA;--card:#FFFFFF;--ink:#1C2230;--ink-soft:#4A5467;--line:#E3DFD4;--brand:#1E5A9C;--accent:#C8862B;--shadow:0 6px 20px rgba(28,34,48,.08);--radius:26px}
+  :root{--bg:#F4F1EA;--card:#FFFFFF;--ink:#1C2230;--ink-soft:#4A5467;--line:#E3DFD4;--brand:#1E5A9C;--accent:#C8862B;--ok:#2e8b57;--shadow:0 6px 20px rgba(28,34,48,.08);--radius:26px}
+  .callbar{display:none;align-items:center;justify-content:center;gap:16px;background:var(--ok);color:#fff;border-radius:24px;padding:22px 24px;font-size:32px;font-weight:800;box-shadow:0 8px 26px rgba(46,139,87,.4);cursor:pointer;animation:cbp 1.1s infinite}
+  .callbar.show{display:flex}
+  .callbar svg{width:44px;height:44px}
+  @keyframes cbp{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
   html,body{margin:0;padding:0;height:100%;overflow:hidden;background:#0b0d12}
   /* fixed 16:10 tablet canvas, scaled to fit any screen so proportions never change */
@@ -77,12 +81,16 @@
  <div id="app">
   <div class="topbar">
     <div class="brandmark"><span class="dot"></span> שיעורי תורה</div>
-    <button class="gear" aria-label="הגדרות (נעול)">
+    <button class="gear" aria-label="ניהול" onclick="location.href='admin.html'">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 8 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9 1.65 1.65 0 0 0 4.27 7.18l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.14.3.22.63.22.97"/></svg>
     </button>
   </div>
 
   <div class="wrap">
+    <div class="callbar" id="callbar" onclick="joinCall()">
+      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24c1.1.4 2.3.6 3.5.6a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.2.2 2.4.6 3.5a1 1 0 0 1-.24 1z"/></svg>
+      הצטרף לשיחה עם <span class="cbname" id="cbname"></span>
+    </div>
     <div class="maincols">
       <div class="col col-a">
         <a class="cardlink" href="player.html"><div class="talk">
@@ -90,15 +98,15 @@
           <span><div class="t1">דברו איתי</div><div class="t2">למשל: "תראה לי את הרב זמיר כהן"</div></span>
         </div></a>
         <div class="entry">
-          <a class="cardlink" href="player.html"><button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבא</button></a>
-          <a class="cardlink" href="player.html"><button class="btn alt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבתא</button></a>
+          <a class="cardlink" href="results.html?q=%D7%A9%D7%99%D7%A2%D7%95%D7%A8%D7%99%20%D7%AA%D7%95%D7%A8%D7%94&title=%D7%A9%D7%99%D7%A2%D7%95%D7%A8%D7%99%D7%9D%20%D7%9C%D7%A1%D7%91%D7%90"><button class="btn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבא</button></a>
+          <a class="cardlink" href="results.html?q=%D7%A9%D7%99%D7%A2%D7%95%D7%A8%D7%99%20%D7%AA%D7%95%D7%A8%D7%94&title=%D7%A9%D7%99%D7%A2%D7%95%D7%A8%D7%99%D7%9D%20%D7%9C%D7%A1%D7%91%D7%AA%D7%90&cc=1"><button class="btn alt"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></svg> שיעורים לסבתא</button></a>
         </div>
         <div class="section-title">להמשיך מאיפה שעצרת</div>
         <a class="cardlink" href="player.html"><div class="resume">
           <div class="thumb"><img src="https://i.ytimg.com/vi/x5wiwt6wkx4/hqdefault.jpg" alt="" onerror="this.style.display='none'"><div class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div></div>
           <div class="meta"><div class="r1">יוטיוב · נשאר 12 דקות</div><div class="r2">פרשת ויחי — אמונה וביטחון</div><div class="r3">הרב זמיר כהן</div></div>
         </div></a>
-        <a class="cardlink" href="player.html"><div class="search">
+        <a class="cardlink" href="results.html"><div class="search">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
           חיפוש בהקלדה
         </div></a>
@@ -132,12 +140,23 @@
   ];
   function initials(name){var p=name.replace("הרב ","").split(" ");return (p[0]||"").slice(0,1)+((p[1]||"").slice(0,1));}
   var rc=document.getElementById('rabbis');
-  RABBIS.forEach(function(r){var a=document.createElement('a');a.className='cardlink';a.href='player.html';
+  RABBIS.forEach(function(r){var a=document.createElement('a');a.className='cardlink';a.href='results.html?q='+encodeURIComponent(r.n)+'&title='+encodeURIComponent(r.n);
     a.innerHTML='<div class="rabbi"><div class="ava" style="background:'+r.c+'">'+initials(r.n)+'</div><div class="name">'+r.n+'</div></div>';rc.appendChild(a);});
 
   var TOPICS=["אמונה","פרשת שבוע","הלכה","חיזוק","חגים"];
   var tc=document.getElementById('topics');
-  TOPICS.forEach(function(t){var a=document.createElement('a');a.className='cardlink';a.href='player.html';a.innerHTML='<div class="topic">'+t+'</div>';tc.appendChild(a);});
+  TOPICS.forEach(function(t){var a=document.createElement('a');a.className='cardlink';a.href='results.html?q='+encodeURIComponent(t)+'&title='+encodeURIComponent(t);a.innerHTML='<div class="topic">'+t+'</div>';tc.appendChild(a);});
+
+  // ---- incoming video-call from family ----
+  var HUB='https://saba-hub.men3535.workers.dev';
+  var callbar=document.getElementById('callbar');
+  function joinCall(){var room=callbar.dataset.room,from=callbar.dataset.from||'המשפחה';if(!room)return;
+    location.href='call.html?room='+encodeURIComponent(room)+'&name='+encodeURIComponent('סבא')+'&from='+encodeURIComponent(from);}
+  function pollCall(){fetch(HUB+'/call/active').then(function(r){return r.json();}).then(function(d){
+    if(d&&d.active){document.getElementById('cbname').textContent=d.from||'המשפחה';callbar.dataset.room=d.room;callbar.dataset.from=d.from||'המשפחה';callbar.classList.add('show');}
+    else callbar.classList.remove('show');
+  }).catch(function(){});}
+  setInterval(pollCall,4000);pollCall();
 
   var RECENT=[
     {id:"x5wiwt6wkx4",t:"פרשת ויחי — אמונה וביטחון",r:"הרב זמיר כהן"},

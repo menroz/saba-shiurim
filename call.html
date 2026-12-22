@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>שיחת וידאו</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--brand:#1E5A9C;--accent:#C8862B;--ok:#2e8b57;--bad:#c0392b}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;overflow:hidden;background:#000;font-family:"Rubik",system-ui,Arial,sans-serif}
+  #wrap{position:fixed;inset:0;display:flex;flex-direction:column;background:#0E1218}
+  #top{flex:0 0 auto;background:rgba(0,0,0,.55);color:#fff;font-size:26px;font-weight:800;padding:14px 20px;text-align:center}
+  #jit{flex:1;position:relative;min-height:0;background:#000}
+  #jit iframe{width:100%;height:100%;border:0}
+  #msg{position:absolute;inset:0;display:grid;place-items:center;color:#cfd8e3;font-size:26px;font-weight:700;text-align:center;padding:24px}
+  #bar{flex:0 0 auto;display:flex;gap:14px;padding:16px;background:#161B23;border-top:1px solid #222a35}
+  .b{flex:1;border:3px solid #2d3644;border-radius:22px;background:#222a35;color:#fff;font:inherit;font-size:22px;font-weight:800;
+     display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:120px;cursor:pointer;padding:10px 6px}
+  .b:active{transform:translateY(1px)}
+  .b svg{width:42px;height:42px}
+  .b.on{background:var(--ok);border-color:var(--ok)}
+  .b.off{background:#333d4d;border-color:#444f60}
+  .b.leave{background:var(--bad);border-color:var(--bad);flex:1.2}
+  .sub{font-size:16px;font-weight:600;opacity:.9}
+</style>
+</head>
+<body>
+ <div id="wrap">
+   <div id="top" id="top"><span id="who">מתחבר…</span></div>
+   <div id="jit"><div id="msg">מתחבר לשיחה…</div></div>
+   <div id="bar">
+     <button class="b on" id="camBtn" onclick="toggleCam()">
+       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 10l5-3v10l-5-3z"/><rect x="3" y="6" width="12" height="12" rx="2"/></svg>
+       <span id="camTxt">רואים אותך</span>
+     </button>
+     <button class="b on" id="micBtn" onclick="toggleMic()">
+       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="3" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+       <span id="micTxt">שומעים אותך</span>
+     </button>
+     <button class="b leave" onclick="leave()">
+       <svg viewBox="0 0 24 24" fill="currentColor"><path d="M21 15.5c-1.2 0-2.4-.2-3.5-.6a1 1 0 0 0-1 .24l-2.2 2.2a15 15 0 0 1-6.6-6.6l2.2-2.2a1 1 0 0 0 .24-1C9.2 6.4 9 5.2 9 4a1 1 0 0 0-1-1H4.5A1.5 1.5 0 0 0 3 4.5 18 18 0 0 0 21 22.5 1.5 1.5 0 0 0 22.5 21V17a1 1 0 0 0-1-1z" transform="rotate(135 12 12)"/></svg>
+       <span>לצאת מהשיחה</span>
+     </button>
+   </div>
+ </div>
+
+<script src="https://meet.jit.si/external_api.js"></script>
+<script>
+  var HUB='https://saba-hub.men3535.workers.dev';
+  var qs=new URLSearchParams(location.search);
+  var room=(qs.get('room')||'saba-'+Math.random().toString(36).slice(2,9)).replace(/[^a-zA-Z0-9\-]/g,'');
+  var me=qs.get('name')||'סבא';
+  var from=qs.get('from')||'המשפחה';
+  document.getElementById('who').textContent='📞 בשיחה עם '+from;
+
+  var caller=qs.get('caller')==='1';
+  if(caller){ // keep the "ring" alive on grandpa's home screen while we wait
+    var ring=function(){try{fetch(HUB+'/call/invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({from:me,room:room})});}catch(e){}};
+    ring(); setInterval(ring,60000);
+  }
+  var api=null, camOn=true, micOn=true;
+  function start(){
+    if(typeof JitsiMeetExternalAPI==='undefined'){document.getElementById('msg').textContent='לא הצלחנו לטעון את השיחה. בדקו חיבור לאינטרנט.';return;}
+    document.getElementById('msg').style.display='none';
+    api=new JitsiMeetExternalAPI('meet.jit.si',{
+      roomName:room, parentNode:document.getElementById('jit'),
+      userInfo:{displayName:me},
+      configOverwrite:{prejoinPageEnabled:false,startWithAudioMuted:false,startWithVideoMuted:false,disableDeepLinking:true,toolbarButtons:[],disableInviteFunctions:true},
+      interfaceConfigOverwrite:{TOOLBAR_BUTTONS:[],MOBILE_APP_PROMO:false,SHOW_JITSI_WATERMARK:false,SHOW_WATERMARK_FOR_GUESTS:false,HIDE_INVITE_MORE_HEADER:true,DISABLE_FOCUS_INDICATOR:true}
+    });
+    api.on('videoMuteStatusChanged',function(e){camOn=!e.muted;paint();});
+    api.on('audioMuteStatusChanged',function(e){micOn=!e.muted;paint();});
+    api.on('readyToClose',function(){done();});
+    paint();
+  }
+  function toggleCam(){if(api)api.executeCommand('toggleVideo');}
+  function toggleMic(){if(api)api.executeCommand('toggleAudio');}
+  function paint(){
+    var c=document.getElementById('camBtn'),ct=document.getElementById('camTxt');
+    c.className='b '+(camOn?'on':'off');ct.textContent=camOn?'רואים אותך':'לא רואים אותך';
+    var m=document.getElementById('micBtn'),mt=document.getElementById('micTxt');
+    m.className='b '+(micOn?'on':'off');mt.textContent=micOn?'שומעים אותך':'לא שומעים אותך';
+  }
+  function leave(){if(api){try{api.executeCommand('hangup');}catch(e){}}done();}
+  function done(){try{fetch(HUB+'/call/end',{method:'POST'});}catch(e){}location.href='index.html';}
+  window.addEventListener('load',start);
+</script>
+</body>
+</html>

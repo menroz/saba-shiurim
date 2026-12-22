@@ -144,6 +144,7 @@
   function talk(){
     if(!SR){alert('זיהוי דיבור נתמך בדפדפן כרום. במעטפת (APK) נוסיף גשר דיבור נייטיב.');return;}
     if(listening){stopListen();return;}
+    try{speechSynthesis.cancel();var _w=new SpeechSynthesisUtterance('.');_w.volume=0.01;speechSynthesis.speak(_w);}catch(e){}
     rec=new SR();rec.lang='he-IL';rec.interimResults=true;rec.maxAlternatives=1;rec.continuous=false;
     listening=true;showListen('מקשיב…','');
     rec.onresult=function(e){var t='';for(var i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;showListen('שמעתי:',t);if(e.results[e.results.length-1].isFinal)handle(t);};
@@ -157,7 +158,7 @@
     listening=false;try{rec.stop();}catch(e){}
     showListen('רגע…',text);
     askHub(text).then(function(a){
-      if(a && a.action && a.action!=='none'){ runAction(a); showListen('שמעתי:',text); speak(a.say||''); setTimeout(hideListen,1600); }
+      if(a && a.action && a.action!=='none'){ runAction(a); showListen('אמרת: '+text, a.say||'בוצע ✓'); speak(a.say||''); setTimeout(hideListen,2600); }
       else { localFallback(text); }
     }).catch(function(){ localFallback(text); });
   }

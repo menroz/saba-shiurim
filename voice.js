@@ -28,7 +28,12 @@
   function show(s, h) { ensureUI(); sEl.textContent = s; hEl.textContent = h || ''; el.classList.add('show'); }
   function hide() { if (el) el.classList.remove('show'); }
 
-  function speak(t, cb) {
+  var sabaAudio=null;
+  function sabaStopCloud(){try{if(sabaAudio){sabaAudio.pause();sabaAudio=null;}}catch(e){}}
+  function sabaCloudSpeak(t,voice,cb,fail){var done=false,a=null;function ok(){if(done)return;done=true;if(cb)cb();}function bad(){if(done)return;done=true;try{if(a)a.pause();}catch(e){}fail();}
+    try{sabaStopCloud();a=new Audio('https://saba-hub.men3535.workers.dev/tts?voice='+encodeURIComponent(voice)+'&text='+encodeURIComponent(t));sabaAudio=a;a.onended=ok;a.onerror=bad;var p=a.play();if(p&&p.catch)p.catch(bad);setTimeout(function(){if(a.readyState<2)bad();},8000);}catch(e){bad();}}
+  function speak(t,cb){var p=sabaVP();if(p.cloud&&t){sabaCloudSpeak(t,p.cloud,cb,function(){deviceSpeak(t,cb);});return;}deviceSpeak(t,cb);}
+  function deviceSpeak(t, cb) {
     var fired = false; function go() { if (fired) return; fired = true; if (cb) cb(); }
     try {
       if (NATIVE) { if (t) window.AndroidSpeech.speak(t); setTimeout(go, Math.min(9000, t ? 1700 + t.length * 95 : 0)); return; }
@@ -73,7 +78,7 @@
     var ep = epoch;
     speak(a.say || '', function () { if (ep !== epoch || !active) return; if (finish) { active = false; show('לסיום', 'אם תרצה לדבר שוב — לחץ על הכפתור 🎙️'); setTimeout(hide, 3200); } else openMic(); });
   }
-  function cancel() { epoch++; active = false; listening = false; try { if (rec) rec.abort(); } catch (e) { } if (NATIVE) { try { window.AndroidSpeech.stopListen(); window.AndroidSpeech.stopSpeak(); } catch (e) { } } try { speechSynthesis.cancel(); } catch (e) { } hide(); }
+  function cancel() { sabaStopCloud(); epoch++; active = false; listening = false; try { if (rec) rec.abort(); } catch (e) { } if (NATIVE) { try { window.AndroidSpeech.stopListen(); window.AndroidSpeech.stopSpeak(); } catch (e) { } } try { speechSynthesis.cancel(); } catch (e) { } hide(); }
 
   window.SabaVoice = {
     supported: function () { return !!(SR || NATIVE); },

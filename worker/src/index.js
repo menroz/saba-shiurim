@@ -201,6 +201,29 @@ async function hubCall(env, path, bodyObj) {
   return r.json();
 }
 
+// ---- cloud voices (real, distinct voices): Gemini TTS -> WAV ----
+function pcmToWav(pcm, rate) {
+  const h = new ArrayBuffer(44), v = new DataView(h), n = pcm.length;
+  const w = function (o, t) { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  w(0, 'RIFF'); v.setUint32(4, 36 + n, true); w(8, 'WAVE'); w(12, 'fmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); w(36, 'data'); v.setUint32(40, n, true);
+  const out = new Uint8Array(44 + n); out.set(new Uint8Array(h), 0); out.set(pcm, 44); return out;
+}
+async function geminiTTS(key, text, voice, model) {
+  const m = model || 'gemini-3.8-flash-lite-tts';
+  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + m + ':generateContent?key=' + key, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contents: [{ parts: [{ text: text }] }], generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice || 'Charon' } } } } })
+  });
+  const j = await r.json();
+  const part = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0];
+  const b64 = part && part.inlineData && part.inlineData.data;
+  if (!b64) return { error: (j.error && j.error.message) || 'no audio', status: r.status };
+  const mime = (part.inlineData.mimeType || ''); const rm = mime.match(/rate=(\d+)/); const rate = rm ? parseInt(rm[1], 10) : 24000;
+  const bin = atob(b64); const pcm = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) pcm[i] = bin.charCodeAt(i);
+  return { wav: pcmToWav(pcm, rate) };
+}
+
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
@@ -241,6 +264,20 @@ export default {
       if (!out.error && out.items && out.items.length) {
         ectx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(out), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'max-age=3600' } })));
       }
+      return resp;
+    }
+
+    // ---- cloud voice: GET /tts?text=...&voice=Charon[&model=] -> audio/wav (cached) ----
+    if (url.pathname === '/tts') {
+      const text = (url.searchParams.get('text') || '').slice(0, 400);
+      if (!text) return json({ error: 'missing text' }, 400);
+      if (!env.GEMINI_API_KEY) return json({ error: 'no_key' }, 503);
+      const cache = caches.default, ck = new Request(url.toString());
+      const hit = await cache.match(ck); if (hit) return hit;
+      const t = await geminiTTS(env.GEMINI_API_KEY, text, url.searchParams.get('voice'), url.searchParams.get('model'));
+      if (t.error) return json({ error: t.error, status: t.status }, 502);
+      const resp = new Response(t.wav, { headers: { ...CORS, 'Content-Type': 'audio/wav', 'Cache-Control': 'max-age=604800' } });
+      ectx.waitUntil(cache.put(ck, resp.clone()));
       return resp;
     }
 

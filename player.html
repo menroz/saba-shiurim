@@ -182,7 +182,7 @@
   var rec=null,listening=false,convo=[],convActive=false,voiceEpoch=0;
   var HUB_URL='https://saba-hub.men3535.workers.dev';
   // manual actions win: bump the epoch so any in-flight voice reply is dropped
-  function cancelVoice(){voiceEpoch++;convActive=false;listening=false;try{if(rec)rec.abort();}catch(e){}if(NATIVE){try{window.AndroidSpeech.stopListen();window.AndroidSpeech.stopSpeak();}catch(e){}}try{speechSynthesis.cancel();}catch(e){}hideListen();}
+  function cancelVoice(){sabaStopCloud();voiceEpoch++;convActive=false;listening=false;try{if(rec)rec.abort();}catch(e){}if(NATIVE){try{window.AndroidSpeech.stopListen();window.AndroidSpeech.stopSpeak();}catch(e){}}try{speechSynthesis.cancel();}catch(e){}hideListen();}
   // native speech bridge (installed app): results arrive here
   window.onNativeSpeech=function(text,isFinal){ if(!convActive&&!listening)return; showListen('שמעתי:',text); if(isFinal&&listening){ listening=false; userSaid(text); } };
   window.onNativeSpeechError=function(){ listening=false; };
@@ -194,7 +194,12 @@
   function confirmYes(){var f=pendingYes;pendingYes=null;lBtns.style.display='none';if(f)f();}
   function confirmNo(){pendingYes=null;hideListen();}
   // speak with a callback when done (onend, or a time-based guard if TTS is silent/slow)
-  function speak(t,cb){
+  var sabaAudio=null;
+  function sabaStopCloud(){try{if(sabaAudio){sabaAudio.pause();sabaAudio=null;}}catch(e){}}
+  function sabaCloudSpeak(t,voice,cb,fail){var done=false,a=null;function ok(){if(done)return;done=true;if(cb)cb();}function bad(){if(done)return;done=true;try{if(a)a.pause();}catch(e){}fail();}
+    try{sabaStopCloud();a=new Audio('https://saba-hub.men3535.workers.dev/tts?voice='+encodeURIComponent(voice)+'&text='+encodeURIComponent(t));sabaAudio=a;a.onended=ok;a.onerror=bad;var p=a.play();if(p&&p.catch)p.catch(bad);setTimeout(function(){if(a.readyState<2)bad();},8000);}catch(e){bad();}}
+  function speak(t,cb){var p=sabaVP();if(p.cloud&&t){sabaCloudSpeak(t,p.cloud,cb,function(){deviceSpeak(t,cb);});return;}deviceSpeak(t,cb);}
+  function deviceSpeak(t,cb){
     var fired=false;function go(){if(fired)return;fired=true;if(cb)cb();}
     try{
       if(NATIVE){ if(t)window.AndroidSpeech.speak(t); setTimeout(go,Math.min(9000,t?1700+t.length*95:0)); return; }
@@ -225,7 +230,7 @@
     rec.onend=function(){listening=false;};
     try{rec.start();}catch(e){}
   }
-  function stopListen(){convActive=false;listening=false;if(rec){try{rec.stop();}catch(e){}}if(NATIVE){try{window.AndroidSpeech.stopListen();window.AndroidSpeech.stopSpeak();}catch(e){}}try{speechSynthesis.cancel();}catch(e){}hideListen();}
+  function stopListen(){sabaStopCloud();convActive=false;listening=false;if(rec){try{rec.stop();}catch(e){}}if(NATIVE){try{window.AndroidSpeech.stopListen();window.AndroidSpeech.stopSpeak();}catch(e){}}try{speechSynthesis.cancel();}catch(e){}hideListen();}
   function userSaid(text){
     listening=false;if(rec){try{rec.stop();}catch(e){}}if(NATIVE){try{window.AndroidSpeech.stopListen();}catch(e){}}
     convo.push({role:'user',content:text});

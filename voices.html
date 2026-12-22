@@ -29,7 +29,16 @@
    <h1 style="margin-top:14px">בחירת קול לעוזר</h1>
    <p class="sub">לחצו "נסה" כדי לשמוע כל קול, ואז "בחר". הבחירה נשמרת במכשיר הזה.</p>
 
-   <div class="card"><div id="list">טוען קולות…</div></div>
+   <div class="card">
+     <h2 style="margin:0 0 6px;font-size:21px">קולות אמיתיים (ענן)</h2>
+     <p class="sub" style="margin:0 0 12px">קולות שונים באמת. התשובה מגיעה כ-2 שניות אחרי הטקסט. אם הענן לא זמין, העוזר חוזר לקול המכשיר.</p>
+     <div id="cloud"></div>
+   </div>
+
+   <div class="card">
+     <h2 style="margin:0 0 10px;font-size:21px">קול המכשיר</h2>
+     <div id="list">טוען קולות…</div>
+   </div>
 
    <div class="card">
      <label>מהירות דיבור: <span id="rv">1</span></label>
@@ -46,7 +55,15 @@
   var SAMPLE='שלום, אני העוזר של השיעורים. איזה שיעור תרצה לשמוע היום?';
   var A=window.AndroidSpeech, NATIVE=!!(A&&A.available&&A.available());
   var prefs={};try{prefs=JSON.parse(localStorage.getItem('sabaVoice')||'{}');}catch(e){}
-  var cur=prefs.name||'', voices=[];
+  var cur=prefs.name||'', voices=[], curCloud=prefs.cloud||'';
+  var HUB='https://saba-hub.men3535.workers.dev', tAudio=null;
+  var CLOUD=[['Charon','גבר'],['Orus','גבר'],['Fenrir','גבר'],['Puck','גבר'],['Enceladus','גבר'],['Iapetus','גבר'],['Algieba','גבר'],['Rasalgethi','גבר'],['Alnilam','גבר'],['Schedar','גבר'],['Kore','אישה'],['Aoede','אישה'],['Leda','אישה'],['Sulafat','אישה']];
+  function showCloud(){document.getElementById('cloud').innerHTML=CLOUD.map(function(c,i){return '<div class="v'+(c[0]===curCloud?' sel':'')+'"><div class="n">'+c[1]+' '+(i+1)+'<small>'+c[0]+'</small></div><button class="try" onclick="testCloud(\''+c[0]+'\',this)">נסה</button><button class="pick" onclick="pickCloud(\''+c[0]+'\')">בחר</button></div>';}).join('')+
+    '<div class="v'+(!curCloud?' sel':'')+'"><div class="n">בלי ענן<small>להשתמש בקול המכשיר</small></div><button class="pick" onclick="pickCloud(\'\')">בחר</button></div>';}
+  function testCloud(v,btn){try{if(tAudio)tAudio.pause();if(btn){btn.textContent='טוען…';}tAudio=new Audio(HUB+'/tts?voice='+encodeURIComponent(v)+'&text='+encodeURIComponent(SAMPLE));
+    tAudio.onplaying=function(){if(btn)btn.textContent='נסה';};tAudio.onerror=function(){if(btn)btn.textContent='לא זמין';};tAudio.play();}catch(e){}}
+  function pickCloud(v){curCloud=v;showCloud();if(v)testCloud(v);}
+  showCloud();
   document.getElementById('rate').value=prefs.rate||1;document.getElementById('pitch').value=prefs.pitch||1;
   function upd(){document.getElementById('rv').textContent=document.getElementById('rate').value;document.getElementById('pv').textContent=document.getElementById('pitch').value;}
   upd();
@@ -76,7 +93,7 @@
       var vs=speechSynthesis.getVoices();for(var i=0;i<vs.length;i++){if(vs[i].name===name){u.voice=vs[i];break;}}speechSynthesis.speak(u);}catch(e){}
   }
   function pick(i){cur=voices[i].name;show(voices);test(cur);}
-  function save(){var s=rp();localStorage.setItem('sabaVoice',JSON.stringify({name:cur,rate:s.rate,pitch:s.pitch}));
+  function save(){var s=rp();localStorage.setItem('sabaVoice',JSON.stringify({name:cur,rate:s.rate,pitch:s.pitch,cloud:curCloud}));
     if(NATIVE){try{if(cur&&A.setVoice)A.setVoice(cur);if(A.setRate)A.setRate(s.rate);if(A.setPitch)A.setPitch(s.pitch);}catch(e){}}
     document.getElementById('msg').textContent='נשמר ✓ העוזר ידבר בקול הזה מעכשיו.';}
   if(!NATIVE&&window.speechSynthesis)speechSynthesis.onvoiceschanged=load;

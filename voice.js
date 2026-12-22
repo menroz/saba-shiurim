@@ -5,6 +5,8 @@
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var NATIVE = !!(window.AndroidSpeech && window.AndroidSpeech.available && window.AndroidSpeech.available());
   var HUB = 'https://saba-hub.men3535.workers.dev';
+  function sabaVP(){try{return JSON.parse(localStorage.getItem('sabaVoice')||'{}');}catch(e){return {};}}
+  (function(){try{var p=sabaVP(),A=window.AndroidSpeech;if(!A)return;if(p.name&&A.setVoice)A.setVoice(p.name);if(p.rate&&A.setRate)A.setRate(p.rate);if(p.pitch&&A.setPitch)A.setPitch(p.pitch);}catch(e){}})();
   var el, sEl, hEl, epoch = 0, active = false, listening = false, convo = [], rec = null, opts = {};
 
   function ensureUI() {
@@ -32,7 +34,7 @@
       if (NATIVE) { if (t) window.AndroidSpeech.speak(t); setTimeout(go, Math.min(9000, t ? 1700 + t.length * 95 : 0)); return; }
       speechSynthesis.cancel(); if (!t) { go(); return; }
       var u = new SpeechSynthesisUtterance(t); u.lang = 'he-IL';
-      var vs = speechSynthesis.getVoices(); for (var i = 0; i < vs.length; i++) { if (/^he|^iw/i.test(vs[i].lang)) { u.voice = vs[i]; break; } }
+      var vp = sabaVP(); u.rate = vp.rate || 1; u.pitch = vp.pitch || 1; var vs = speechSynthesis.getVoices(), pick = null; for (var i = 0; i < vs.length; i++) { if (vp.name && vs[i].name === vp.name) { pick = vs[i]; break; } if (!pick && /^he|^iw/i.test(vs[i].lang)) pick = vs[i]; } if (pick) u.voice = pick;
       u.onend = go; u.onerror = go; speechSynthesis.speak(u); setTimeout(go, Math.min(9000, 1700 + t.length * 95));
     } catch (e) { go(); }
   }

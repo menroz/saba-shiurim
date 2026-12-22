@@ -140,6 +140,37 @@ public class MainActivity extends Activity {
                 if (tts != null && ttsReady && text != null && text.length() > 0) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u1");
             }});
         }
+        @JavascriptInterface public String voices() {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            try {
+                if (tts != null && ttsReady) {
+                    for (android.speech.tts.Voice v : tts.getVoices()) {
+                        String lang = v.getLocale().getLanguage();
+                        if (!("he".equals(lang) || "iw".equals(lang))) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("name", v.getName());
+                        o.put("network", v.isNetworkConnectionRequired());
+                        o.put("quality", v.getQuality());
+                        arr.put(o);
+                    }
+                }
+            } catch (Exception ignored) {}
+            return arr.toString();
+        }
+        @JavascriptInterface public void setVoice(final String name) {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                try {
+                    if (tts == null || !ttsReady || name == null) return;
+                    for (android.speech.tts.Voice v : tts.getVoices()) { if (name.equals(v.getName())) { tts.setVoice(v); break; } }
+                } catch (Exception ignored) {}
+            }});
+        }
+        @JavascriptInterface public void setRate(final float r) {
+            runOnUiThread(new Runnable() { @Override public void run() { try { if (tts != null) tts.setSpeechRate(r); } catch (Exception ignored) {} }});
+        }
+        @JavascriptInterface public void setPitch(final float p) {
+            runOnUiThread(new Runnable() { @Override public void run() { try { if (tts != null) tts.setPitch(p); } catch (Exception ignored) {} }});
+        }
         @JavascriptInterface public void stopSpeak() {
             runOnUiThread(new Runnable() { @Override public void run() { if (tts != null) { try { tts.stop(); } catch (Exception e) {} } }});
         }

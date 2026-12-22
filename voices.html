@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>בחירת קול</title>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#0E1218;--card:#161B23;--soft:#aeb8c6;--line:#2d3644;--brand:#1E5A9C;--ok:#2e8b57}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:#fff;font-family:"Rubik",system-ui,Arial,sans-serif}
+  .wrap{max-width:760px;margin:0 auto;padding:22px 16px 60px}
+  h1{font-size:28px;margin:0 0 4px}.sub{color:var(--soft);margin:0 0 18px;font-size:17px}
+  .card{background:var(--card);border:2px solid var(--line);border-radius:18px;padding:16px 18px;margin-bottom:16px}
+  .v{display:flex;align-items:center;gap:12px;padding:12px;border:2px solid var(--line);border-radius:14px;margin-bottom:10px}
+  .v.sel{border-color:var(--ok);background:rgba(46,139,87,.12)}
+  .v .n{flex:1;min-width:0;font-size:17px;font-weight:700;overflow-wrap:anywhere}
+  .v .n small{display:block;color:var(--soft);font-weight:400;font-size:14px}
+  button{font:inherit;font-weight:800;border:none;border-radius:12px;padding:12px 18px;cursor:pointer;color:#fff;font-size:17px}
+  .try{background:#333d4d}.pick{background:var(--brand)}.save{background:var(--ok);width:100%;font-size:20px;padding:16px}.back{background:#333d4d}
+  label{display:block;font-size:17px;font-weight:700;margin:14px 0 6px}
+  input[type=range]{width:100%}
+  .msg{min-height:22px;margin-top:10px;font-size:16px;color:#7fe0a6}
+</style>
+</head>
+<body>
+ <div class="wrap">
+   <button class="back" onclick="history.length>1?history.back():location.href='admin.html'">חזרה</button>
+   <h1 style="margin-top:14px">בחירת קול לעוזר</h1>
+   <p class="sub">לחצו "נסה" כדי לשמוע כל קול, ואז "בחר". הבחירה נשמרת במכשיר הזה.</p>
+
+   <div class="card"><div id="list">טוען קולות…</div></div>
+
+   <div class="card">
+     <label>מהירות דיבור: <span id="rv">1</span></label>
+     <input id="rate" type="range" min="0.6" max="1.3" step="0.05" value="1" oninput="upd()">
+     <label>גובה הקול (נמוך = גברי יותר): <span id="pv">1</span></label>
+     <input id="pitch" type="range" min="0.5" max="1.3" step="0.05" value="1" oninput="upd()">
+     <div style="margin-top:14px"><button class="try" onclick="test(cur)">נסה עם ההגדרות האלה</button></div>
+   </div>
+
+   <button class="save" onclick="save()">שמור</button>
+   <div class="msg" id="msg"></div>
+ </div>
+<script>
+  var SAMPLE='שלום, אני העוזר של השיעורים. איזה שיעור תרצה לשמוע היום?';
+  var A=window.AndroidSpeech, NATIVE=!!(A&&A.available&&A.available());
+  var prefs={};try{prefs=JSON.parse(localStorage.getItem('sabaVoice')||'{}');}catch(e){}
+  var cur=prefs.name||'', voices=[];
+  document.getElementById('rate').value=prefs.rate||1;document.getElementById('pitch').value=prefs.pitch||1;
+  function upd(){document.getElementById('rv').textContent=document.getElementById('rate').value;document.getElementById('pv').textContent=document.getElementById('pitch').value;}
+  upd();
+  function rp(){return {rate:parseFloat(document.getElementById('rate').value),pitch:parseFloat(document.getElementById('pitch').value)};}
+
+  function load(){
+    if(NATIVE){
+      if(!A.voices){show([],'גרסת האפליקציה ישנה — התקינו את הגרסה החדשה מהתיקייה כדי לבחור קול.');return;}
+      var arr=[];try{arr=JSON.parse(A.voices()||'[]');}catch(e){}
+      if(!arr.length){setTimeout(function(){var a2=[];try{a2=JSON.parse(A.voices()||'[]');}catch(e){}show(a2.map(nv));},1500);return;}
+      show(arr.map(nv));
+    }else{
+      var all=(window.speechSynthesis?speechSynthesis.getVoices():[]).filter(function(v){return /^he|^iw/i.test(v.lang);});
+      show(all.map(function(v){return {name:v.name,info:v.lang+(v.localService?' · במכשיר':' · ברשת')};}));
+    }
+  }
+  function nv(v){return {name:v.name,info:(v.network?'ברשת':'במכשיר')+' · איכות '+v.quality};}
+  function show(arr,emptyMsg){
+    voices=arr;var el=document.getElementById('list');
+    if(!arr.length){el.innerHTML='<div class="sub" style="margin:0">'+(emptyMsg||'לא נמצאו קולות בעברית במכשיר הזה. בטאבלט: הגדרות ← נגישות ← המרת טקסט לדיבור ← להתקין את "Speech Services by Google" ולהוריד את העברית.')+'</div>';return;}
+    el.innerHTML=arr.map(function(v,i){return '<div class="v'+(v.name===cur?' sel':'')+'"><div class="n">קול '+(i+1)+'<small>'+v.name+' · '+v.info+'</small></div><button class="try" onclick="test(voices['+i+'].name)">נסה</button><button class="pick" onclick="pick('+i+')">בחר</button></div>';}).join('');
+  }
+  function test(name){
+    var s=rp();
+    if(NATIVE){try{if(name&&A.setVoice)A.setVoice(name);if(A.setRate)A.setRate(s.rate);if(A.setPitch)A.setPitch(s.pitch);A.speak(SAMPLE);}catch(e){}return;}
+    try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(SAMPLE);u.lang='he-IL';u.rate=s.rate;u.pitch=s.pitch;
+      var vs=speechSynthesis.getVoices();for(var i=0;i<vs.length;i++){if(vs[i].name===name){u.voice=vs[i];break;}}speechSynthesis.speak(u);}catch(e){}
+  }
+  function pick(i){cur=voices[i].name;show(voices);test(cur);}
+  function save(){var s=rp();localStorage.setItem('sabaVoice',JSON.stringify({name:cur,rate:s.rate,pitch:s.pitch}));
+    if(NATIVE){try{if(cur&&A.setVoice)A.setVoice(cur);if(A.setRate)A.setRate(s.rate);if(A.setPitch)A.setPitch(s.pitch);}catch(e){}}
+    document.getElementById('msg').textContent='נשמר ✓ העוזר ידבר בקול הזה מעכשיו.';}
+  if(!NATIVE&&window.speechSynthesis)speechSynthesis.onvoiceschanged=load;
+  setTimeout(load,NATIVE?800:200);
+</script>
+</body>
+</html>

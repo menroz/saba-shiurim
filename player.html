@@ -177,8 +177,10 @@
   // ---- conversational voice agent: press once → full voice dialogue until the task is done ----
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
   var NATIVE=!!(window.AndroidSpeech&&window.AndroidSpeech.available&&window.AndroidSpeech.available());
-  var rec=null,listening=false,convo=[],convActive=false;
+  var rec=null,listening=false,convo=[],convActive=false,voiceEpoch=0;
   var HUB_URL='https://saba-hub.men3535.workers.dev';
+  // manual actions win: bump the epoch so any in-flight voice reply is dropped
+  function cancelVoice(){voiceEpoch++;convActive=false;listening=false;try{if(rec)rec.abort();}catch(e){}if(NATIVE){try{window.AndroidSpeech.stopListen();window.AndroidSpeech.stopSpeak();}catch(e){}}try{speechSynthesis.cancel();}catch(e){}hideListen();}
   // native speech bridge (installed app): results arrive here
   window.onNativeSpeech=function(text,isFinal){ if(!convActive&&!listening)return; showListen('שמעתי:',text); if(isFinal&&listening){ listening=false; userSaid(text); } };
   window.onNativeSpeechError=function(){ listening=false; };
@@ -207,7 +209,7 @@
     if(!SR&&!NATIVE){alert('זיהוי דיבור נתמך בדפדפן כרום או באפליקציה המותקנת.');return;}
     if(convActive||listening){stopListen();return;}
     if(!NATIVE){try{speechSynthesis.cancel();var _w=new SpeechSynthesisUtterance('.');_w.volume=0.01;speechSynthesis.speak(_w);}catch(e){}}
-    convo=[];convActive=true;openMic();
+    convo=[];convActive=true;voiceEpoch++;openMic();
   }
   function openMic(){
     if(!convActive)return;
@@ -226,7 +228,8 @@
     listening=false;if(rec){try{rec.stop();}catch(e){}}if(NATIVE){try{window.AndroidSpeech.stopListen();}catch(e){}}
     convo.push({role:'user',content:text});
     showListen('רגע…',text);
-    askHub().then(function(a){reply(text,a);}).catch(function(){offlineReply(text);});
+    var ep=voiceEpoch;
+    askHub().then(function(a){if(ep!==voiceEpoch)return;reply(text,a);}).catch(function(){if(ep===voiceEpoch)offlineReply(text);});
   }
   function askHub(){
     var playing=false,t=0,d=0;
@@ -346,7 +349,9 @@
   function ratioFromEvent(e){var rect=track.getBoundingClientRect();var x=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;return Math.min(1,Math.max(0,x/rect.width));}
   function seekToRatio(r){if(!ready)return;var d=player.getDuration()||0;fill.style.width=(r*100)+'%';knob.style.left=(r*100)+'%';tCur.textContent=fmt(r*d);player.seekTo(r*d,true);}
   // tap video = pause/resume + show bar
-  document.getElementById('shield').addEventListener('pointerdown',function(e){e.preventDefault();togglePP();showSeek();});
+  document.getElementById('shield').addEventListener('pointerdown',function(e){e.preventDefault();cancelVoice();togglePP();showSeek();});
+  // any manual control press cancels a pending voice command (manual wins)
+  var ctrlBar=document.querySelector('.controls'); if(ctrlBar)ctrlBar.addEventListener('pointerdown',function(){cancelVoice();},true);
   function onDown(e){e.stopPropagation();dragging=true;clearTimeout(seekTimer);seekToRatio(ratioFromEvent(e));}
   function onMove(e){if(dragging)seekToRatio(ratioFromEvent(e));}
   function onUp(){if(dragging){dragging=false;clearTimeout(seekTimer);seekTimer=setTimeout(hideSeek,10000);}}

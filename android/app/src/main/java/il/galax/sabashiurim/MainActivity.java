@@ -2,21 +2,33 @@ package il.galax.sabashiurim;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.speech.tts.TextToSpeech;
 import android.view.View;
 import android.view.WindowManager;
+import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import java.util.ArrayList;
+import java.util.Locale;
+import org.json.JSONObject;
 
 public class MainActivity extends Activity {
 
     private static final String START_URL = "https://menroz.github.io/saba-shiurim/";
     private WebView web;
+    private SpeechRecognizer sr;
+    private TextToSpeech tts;
+    private boolean ttsReady = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -63,9 +75,81 @@ public class MainActivity extends Activity {
             }
         });
 
+        web.addJavascriptInterface(new SpeechBridge(), "AndroidSpeech");
+        initSpeech();
+
         setContentView(web);
         hideSystemUI();
         web.loadUrl(START_URL);
+    }
+
+    private void initSpeech() {
+        try {
+            tts = new TextToSpeech(this, new TextToSpeech.OnInitListener() {
+                @Override public void onInit(int status) {
+                    if (status == TextToSpeech.SUCCESS) { tts.setLanguage(new Locale("he", "IL")); ttsReady = true; }
+                }
+            });
+        } catch (Exception ignored) {}
+        try {
+            if (SpeechRecognizer.isRecognitionAvailable(this)) {
+                sr = SpeechRecognizer.createSpeechRecognizer(this);
+                sr.setRecognitionListener(new RecognitionListener() {
+                    @Override public void onResults(Bundle b) { emitResult(b, true); }
+                    @Override public void onPartialResults(Bundle b) { emitResult(b, false); }
+                    @Override public void onError(int e) { toJs("window.onNativeSpeechError&&window.onNativeSpeechError(" + e + ")"); }
+                    @Override public void onReadyForSpeech(Bundle p) {}
+                    @Override public void onBeginningOfSpeech() {}
+                    @Override public void onRmsChanged(float r) {}
+                    @Override public void onBufferReceived(byte[] x) {}
+                    @Override public void onEndOfSpeech() {}
+                    @Override public void onEvent(int t, Bundle p) {}
+                });
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void emitResult(Bundle b, boolean isFinal) {
+        ArrayList<String> hits = b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+        String text = (hits != null && !hits.isEmpty()) ? hits.get(0) : "";
+        toJs("window.onNativeSpeech&&window.onNativeSpeech(" + JSONObject.quote(text) + "," + isFinal + ")");
+    }
+
+    private void toJs(final String js) {
+        runOnUiThread(new Runnable() { @Override public void run() { if (web != null) web.evaluateJavascript(js, null); } });
+    }
+
+    private class SpeechBridge {
+        @JavascriptInterface public boolean available() { return sr != null; }
+        @JavascriptInterface public void startListen() {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                if (sr == null) return;
+                Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+                i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "he-IL");
+                i.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true);
+                try { sr.cancel(); } catch (Exception e) {}
+                try { sr.startListening(i); } catch (Exception e) {}
+            }});
+        }
+        @JavascriptInterface public void stopListen() {
+            runOnUiThread(new Runnable() { @Override public void run() { if (sr != null) { try { sr.stopListening(); } catch (Exception e) {} } }});
+        }
+        @JavascriptInterface public void speak(final String text) {
+            runOnUiThread(new Runnable() { @Override public void run() {
+                if (tts != null && ttsReady && text != null && text.length() > 0) tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "u1");
+            }});
+        }
+        @JavascriptInterface public void stopSpeak() {
+            runOnUiThread(new Runnable() { @Override public void run() { if (tts != null) { try { tts.stop(); } catch (Exception e) {} } }});
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        try { if (sr != null) sr.destroy(); } catch (Exception e) {}
+        try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Exception e) {}
+        super.onDestroy();
     }
 
     private void hideSystemUI() {

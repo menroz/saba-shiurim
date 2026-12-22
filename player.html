@@ -176,8 +176,12 @@
 
   // ---- conversational voice agent: press once → full voice dialogue until the task is done ----
   var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  var NATIVE=!!(window.AndroidSpeech&&window.AndroidSpeech.available&&window.AndroidSpeech.available());
   var rec=null,listening=false,convo=[],convActive=false;
   var HUB_URL='https://saba-hub.men3535.workers.dev';
+  // native speech bridge (installed app): results arrive here
+  window.onNativeSpeech=function(text,isFinal){ if(!convActive&&!listening)return; showListen('שמעתי:',text); if(isFinal&&listening){ listening=false; userSaid(text); } };
+  window.onNativeSpeechError=function(){ listening=false; };
   var listenEl=document.getElementById('listen'),lStatus=document.getElementById('lStatus'),lHeard=document.getElementById('lHeard'),lBtns=document.getElementById('lBtns'),lStop=document.getElementById('lStop');
   function showListen(st,hd){lStatus.textContent=st;lHeard.textContent=hd||'';lBtns.style.display='none';lStop.style.display='';listenEl.classList.add('show');}
   function hideListen(){listenEl.classList.remove('show');lBtns.style.display='none';pendingYes=null;}
@@ -189,6 +193,7 @@
   function speak(t,cb){
     var fired=false;function go(){if(fired)return;fired=true;if(cb)cb();}
     try{
+      if(NATIVE){ if(t)window.AndroidSpeech.speak(t); setTimeout(go,Math.min(9000,t?1700+t.length*95:0)); return; }
       speechSynthesis.cancel();
       if(!t){go();return;}
       var u=new SpeechSynthesisUtterance(t);u.lang='he-IL';
@@ -199,25 +204,26 @@
     }catch(e){go();}
   }
   function talk(){
-    if(!SR){alert('זיהוי דיבור נתמך בדפדפן כרום. במעטפת (APK) נוסיף גשר דיבור נייטיב.');return;}
+    if(!SR&&!NATIVE){alert('זיהוי דיבור נתמך בדפדפן כרום או באפליקציה המותקנת.');return;}
     if(convActive||listening){stopListen();return;}
-    try{speechSynthesis.cancel();var _w=new SpeechSynthesisUtterance('.');_w.volume=0.01;speechSynthesis.speak(_w);}catch(e){}
+    if(!NATIVE){try{speechSynthesis.cancel();var _w=new SpeechSynthesisUtterance('.');_w.volume=0.01;speechSynthesis.speak(_w);}catch(e){}}
     convo=[];convActive=true;openMic();
   }
   function openMic(){
     if(!convActive)return;
+    listening=true;showListen('מקשיב…','');
+    if(NATIVE){ try{window.AndroidSpeech.startListen();}catch(e){} return; }
     try{rec&&rec.abort&&rec.abort();}catch(e){}
     rec=new SR();rec.lang='he-IL';rec.interimResults=true;rec.maxAlternatives=1;rec.continuous=false;
-    listening=true;showListen('מקשיב…','');
     var sent=false;
     rec.onresult=function(e){var t='';for(var i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;showListen('שמעתי:',t);if(e.results[e.results.length-1].isFinal&&!sent){sent=true;userSaid(t);}};
     rec.onerror=function(){listening=false;};
     rec.onend=function(){listening=false;};
     try{rec.start();}catch(e){}
   }
-  function stopListen(){convActive=false;listening=false;if(rec){try{rec.stop();}catch(e){}}try{speechSynthesis.cancel();}catch(e){}hideListen();}
+  function stopListen(){convActive=false;listening=false;if(rec){try{rec.stop();}catch(e){}}if(NATIVE){try{window.AndroidSpeech.stopListen();window.AndroidSpeech.stopSpeak();}catch(e){}}try{speechSynthesis.cancel();}catch(e){}hideListen();}
   function userSaid(text){
-    listening=false;try{rec.stop();}catch(e){}
+    listening=false;if(rec){try{rec.stop();}catch(e){}}if(NATIVE){try{window.AndroidSpeech.stopListen();}catch(e){}}
     convo.push({role:'user',content:text});
     showListen('רגע…',text);
     askHub().then(function(a){reply(text,a);}).catch(function(){offlineReply(text);});

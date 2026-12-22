@@ -271,9 +271,21 @@ export default {
     if (url.pathname === '/tts') {
       const text = (url.searchParams.get('text') || '').slice(0, 400);
       if (!text) return json({ error: 'missing text' }, 400);
-      if (!env.GEMINI_API_KEY) return json({ error: 'no_key' }, 503);
       const cache = caches.default, ck = new Request(url.toString());
       const hit = await cache.match(ck); if (hit) return hit;
+      // engine=openai -> through the bekalut gateway (OpenAI-compatible /audio/speech), once bekalut exposes it
+      if (url.searchParams.get('engine') === 'openai') {
+        if (!(env.GATEWAY_URL && env.GATEWAY_KEY)) return json({ error: 'no_gateway' }, 503);
+        const gr = await fetch(env.GATEWAY_URL.replace(/\/+$/, '') + '/audio/speech', {
+          method: 'POST', headers: { 'Authorization': 'Bearer ' + env.GATEWAY_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: url.searchParams.get('model') || 'gpt-4o-mini-tts', voice: url.searchParams.get('voice') || 'onyx', input: text, response_format: 'mp3' })
+        });
+        if (!gr.ok) return json({ error: 'gateway_tts_unavailable', status: gr.status, detail: (await gr.text()).slice(0, 200) }, 502);
+        const gresp = new Response(await gr.arrayBuffer(), { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'max-age=604800' } });
+        ectx.waitUntil(cache.put(ck, gresp.clone()));
+        return gresp;
+      }
+      if (!env.GEMINI_API_KEY) return json({ error: 'no_key' }, 503);
       const t = await geminiTTS(env.GEMINI_API_KEY, text, url.searchParams.get('voice'), url.searchParams.get('model'));
       if (t.error) return json({ error: t.error, status: t.status }, 502);
       const resp = new Response(t.wav, { headers: { ...CORS, 'Content-Type': 'audio/wav', 'Cache-Control': 'max-age=604800' } });

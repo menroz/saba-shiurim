@@ -61,18 +61,31 @@
     return '<a class="cardlink" href="'+href+'"><div class="rcard"><div class="th">'+
       '<img src="'+(x.thumb||('https://i.ytimg.com/vi/'+x.id+'/hqdefault.jpg'))+'" alt="" onerror="this.style.display=\'none\'">'+
       '<span class="src">יוטיוב'+(x.duration?' · '+esc(x.duration):'')+'</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>'+
-      '<div class="info"><div class="rt">'+esc(x.title)+'</div><div class="rr">'+esc(x.channel)+'</div></div></div></a>';
+      '<div class="info"><div class="rt">'+esc(x.title)+'</div><div class="rr">'+esc(x.channel)+(x.published?' · '+fmtDate(x.published):'')+'</div></div></div></a>';
   }
   function show(html){document.getElementById('grid').innerHTML=html;}
   function state(msg){show('<div class="state">'+msg+'</div>');}
 
-  var ep = channel ? (HUB+'/yt/channel?id='+encodeURIComponent(channel)) : (HUB+'/yt/search?q='+encodeURIComponent(q||title));
-  fetch(ep).then(function(r){return r.json();}).then(function(d){
-    if(d.error==='no_key'){state('החיפוש ביוטיוב יופעל ברגע שנחבר את מפתח ה-YouTube.<br>בינתיים אפשר לצפות בשיעורים שבמסך הבית.');return;}
-    if(d.error){state('לא הצלחנו לחפש כרגע. נסו שוב בעוד רגע.');return;}
-    if(!d.items||!d.items.length){state('לא נמצאו שיעורים. נסו מילה אחרת.');return;}
-    show(d.items.map(card).join(''));
-  }).catch(function(){state('אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.');});
+  var items=[], nextOffset=0, loading=false;
+  function fmtDate(d){try{var x=new Date(d);return isNaN(x)?'':x.toLocaleDateString('he-IL',{day:'numeric',month:'numeric',year:'numeric'});}catch(e){return '';}}
+  function render(more){
+    show(items.map(card).join('')+(more?'<div class="state" style="padding:20px"><button class="back" style="margin:0 auto;font-size:26px;padding:20px 40px" onclick="load()">עוד שיעורים</button></div>':''));
+  }
+  function load(){
+    if(loading)return;loading=true;
+    var ep = channel ? (HUB+'/yt/channel?id='+encodeURIComponent(channel)) : (HUB+'/yt/search?q='+encodeURIComponent(q||title)+'&offset='+nextOffset);
+    fetch(ep).then(function(r){return r.json();}).then(function(d){
+      loading=false;
+      if(d.error==='no_key'){state('החיפוש יופעל בקרוב.');return;}
+      if(d.error&&!items.length){state('לא הצלחנו לחפש כרגע. נסו שוב בעוד רגע.');return;}
+      var seen={};items.forEach(function(x){seen[x.id]=1;});
+      (d.items||[]).forEach(function(x){if(!seen[x.id]){seen[x.id]=1;items.push(x);}});
+      if(!items.length){state('לא נמצאו שיעורים. נסו מילה אחרת.');return;}
+      nextOffset=d.nextOffset||0;
+      render(!!d.hasMore&&!channel&&nextOffset>0);
+    }).catch(function(){loading=false;if(!items.length)state('אין חיבור כרגע. בדקו את האינטרנט ונסו שוב.');});
+  }
+  load();
 </script>
 </body>
 </html>

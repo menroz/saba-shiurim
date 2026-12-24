@@ -31,7 +31,12 @@ function systemPrompt(ctx) {
 - action: הפעולה לבצע עכשיו, או null אם אתה רק מדבר או שואל.
 - done: true כשהמשימה הושלמה ואפשר לסיים את השיחה; false כששאלת שאלה ואתה מחכה שהוא ימשיך לדבר.
 
-כלל חשוב: לפני החלפת שיעור, מעבר לרב אחר, חיפוש חדש או חזרה למסך הראשי — שאל קודם אישור קצר (action:null, done:false), ובצע רק אחרי שהוא מאשר. אם התחרט — אל תבצע.
+כלל חשוב: כשמתנגן שיעור (screen="player") — לפני החלפת שיעור, מעבר לרב אחר, חיפוש חדש או חזרה למסך הראשי שאל קודם אישור קצר (action:null, done:false), ובצע רק אחרי שהוא מאשר. אם התחרט — אל תבצע.
+במסך הבית או בתוצאות (screen="home"/"results") לא מתנגן כלום, לכן בצע חיפוש מיד בלי לבקש אישור.
+
+הטקסט מגיע מזיהוי דיבור ולכן שמות יוצאים לפעמים משובשים. תקן שם משובש לרב המוכר הקרוב ביותר בצליל, למשל "אליס קפצקי" / "אליס טפנסקי" => "אלי סטפנסקי". רבנים מוכרים: זמיר כהן, יגאל כהן, ברוך רוזנבלום, אבנר קוואס, מיכאל לסרי, יצחק זילברשטיין, אשר וייס, ליאור גלזר, אלי סטפנסקי, מאיר אליהו, אברהם יוסף, יצחק יוסף, דוד פרטוש, יאשיהו פינטו, יוסף מזרחי, אמנון יצחק, שלמה לוינשטיין, ראובן אלבז, שלום ארוש, דניאל זר, חיים קנייבסקי.
+ב-name וב-query כתוב את השם בלי התואר "הרב". אם השם באמת לא ברור — שאל שוב בקצרה.
+אם המשפט נקטע באמצע (למשל "שיעור של הרב") — שאל רק את החסר.
 
 דוגמאות:
 "תעצור" => {"say":"עוצר","action":"pause","done":true}
@@ -249,23 +254,33 @@ export default {
         let hz = { items: [], error: null };
         try {
           const q = url.searchParams.get('q') || '';
-          let off = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10) || 0);
-          const seen = {};
-          // newest -> oldest everywhere; many results are shorts, so read up to 3 pages until there are enough full lessons
-          for (let page = 0; page < 3; page++) {
-            const hr = await fetch('https://hamchazek.com/api/search?sort=date&offset=' + off + '&q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
-            const hj = await hr.json();
-            const raw = (hj && hj.results) || [];
-            raw.forEach(function (x) {
-              if (x.kind !== 'video' || x.isLiveNow || (x.durationSeconds || 0) < 120 || seen[x.id]) return;
-              seen[x.id] = 1; const th = x.thumbnails || {};
-              hz.items.push({ id: x.id, title: x.title || '', channel: x.channelTitle || '', thumb: th.high || th.medium || th.default || '', published: x.publishedAt || '', duration: x.durationLabel || '', source: 'hamchazek' });
-            });
-            off += raw.length || 24;
-            hz.hasMore = !!(hj && hj.hasMore) && raw.length > 0; hz.nextOffset = off;
-            if (!hz.hasMore || hz.items.length >= 12) break;
+          const off0 = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10) || 0);
+          // titles say "ר' אלי סטפנסקי", so "הרב ..." in the query hides the real lessons: search without honorifics first
+          const bare = q.replace(/(^|\s)(הרב|רבי|רב|הגאון|מרן|האדמו"ר|ר'|ר׳)(?=\s)/g, ' ').replace(/שליט"?א/g, ' ').replace(/(שיעורים|שיעוריו|שיעור|הרצאה|הרצאות)\s+של/g, ' ').replace(/\s+/g, ' ').trim();
+          const tries = (bare && bare !== q) ? [bare, q] : [q];
+          async function pull(query) {
+            const out = { items: [], hasMore: false, nextOffset: off0 }; const seen = {}; let off = off0;
+            for (let page = 0; page < 3; page++) {   // many results are shorts: read up to 3 pages until there are enough full lessons
+              const hr = await fetch('https://hamchazek.com/api/search?sort=date&offset=' + off + '&q=' + encodeURIComponent(query), { headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
+              const hj = await hr.json(); const raw = (hj && hj.results) || [];
+              raw.forEach(function (x) {
+                if (x.kind !== 'video' || x.isLiveNow || (x.durationSeconds || 0) < 120 || seen[x.id]) return;
+                seen[x.id] = 1; const th = x.thumbnails || {};
+                out.items.push({ id: x.id, title: x.title || '', channel: x.channelTitle || '', thumb: th.high || th.medium || th.default || '', published: x.publishedAt || '', duration: x.durationLabel || '', source: 'hamchazek' });
+              });
+              off += raw.length || 24; out.hasMore = !!(hj && hj.hasMore) && raw.length > 0; out.nextOffset = off;
+              if (!out.hasMore || out.items.length >= 12) break;
+            }
+            return out;
           }
-          hz.items.sort(function (a, b) { return a.published < b.published ? 1 : (a.published > b.published ? -1 : 0); });
+          let best = null;
+          for (let i = 0; i < tries.length; i++) { const r = await pull(tries[i]); if (!best || r.items.length > best.items.length) best = r; if (best.items.length >= 5) break; }
+          hz.items = best.items; hz.hasMore = best.hasMore; hz.nextOffset = best.nextOffset;
+          // lessons that actually mention the searched name come first; inside each group newest -> oldest
+          const toks = bare.split(' ').filter(function (t) { return t.length > 1; });
+          hz.items.forEach(function (x) { const hay = x.title + ' ' + x.channel; x._m = toks.length && toks.every(function (t) { return hay.indexOf(t) >= 0; }) ? 1 : 0; });
+          hz.items.sort(function (a, b) { return (b._m - a._m) || (a.published < b.published ? 1 : (a.published > b.published ? -1 : 0)); });
+          hz.items.forEach(function (x) { delete x._m; });
         } catch (e) { hz.error = String(e); }
         if (!hz.error && hz.items.length) ectx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(hz), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'max-age=1800' } })));
         return json(hz);

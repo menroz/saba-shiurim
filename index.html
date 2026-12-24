@@ -129,8 +129,9 @@
 
 <script src="voice.js"></script>
 <script>
-  function fit(){var s=Math.min(window.innerWidth/1600,window.innerHeight/1000);
-    document.getElementById('app').style.transform='translate(-50%,-50%) scale('+s+')';}
+  function fit(){var w=window.innerWidth,h=window.innerHeight,rot=h>w*1.15;window.sabaRot=rot;
+    var s=rot?Math.min(h/1600,w/1000):Math.min(w/1600,h/1000);
+    document.getElementById('app').style.transform='translate(-50%,-50%) '+(rot?'rotate(90deg) ':'')+'scale('+s+')';}
   window.addEventListener('resize',fit);window.addEventListener('orientationchange',fit);fit();
 
   var RABBIS=[

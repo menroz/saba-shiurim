@@ -36,14 +36,17 @@
  <div id="app">
    <div class="head">
      <button class="back" onclick="location.href='index.html'"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 6l6 6-6 6"/></svg> חזרה</button>
+     <button class="back" style="background:#C8862B" onclick="SabaVoice.start({getContext:function(){return {screen:'results',query:q||title};},run:voiceRun})"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1.8A3.2 3.2 0 0 0 8.8 5v6a3.2 3.2 0 0 0 6.4 0V5A3.2 3.2 0 0 0 12 1.8Z"/><path d="M5 10.5a7 7 0 0 0 14 0"/><path d="M12 17.5V21M8.5 21h7"/></svg> דברו איתי</button>
      <div class="srch"><input id="q" type="text" placeholder="חיפוש שיעור…"><button onclick="go()">חפש</button></div>
    </div>
    <div class="title" id="title">שיעורים</div>
    <div class="grid" id="grid"><div class="state">טוען…</div></div>
  </div>
+<script src="voice.js"></script>
 <script>
-  function fit(){var s=Math.min(window.innerWidth/1600,window.innerHeight/1000);
-    document.getElementById('app').style.transform='translate(-50%,-50%) scale('+s+')';}
+  function fit(){var w=window.innerWidth,h=window.innerHeight,rot=h>w*1.15;window.sabaRot=rot;
+    var s=rot?Math.min(h/1600,w/1000):Math.min(w/1600,h/1000);
+    document.getElementById('app').style.transform='translate(-50%,-50%) '+(rot?'rotate(90deg) ':'')+'scale('+s+')';}
   window.addEventListener('resize',fit);window.addEventListener('orientationchange',fit);fit();
 
   var HUB='https://saba-hub.men3535.workers.dev';
@@ -52,6 +55,11 @@
   document.getElementById('title').textContent=title;
   if(q)document.getElementById('q').value=q;
 
+  function voiceRun(a){
+    if(a.action==='search')location.href='results.html'+(a.query?('?q='+encodeURIComponent(a.query)):'')+(cc?'&cc=1':'');
+    else if(a.action==='playRabbi')location.href='results.html?q='+encodeURIComponent(a.name||'')+'&title='+encodeURIComponent(a.name||'')+(cc?'&cc=1':'');
+    else if(a.action==='goHome')location.href='index.html';
+  }
   function go(){var v=document.getElementById('q').value.trim();if(v)location.href='results.html?q='+encodeURIComponent(v)+(cc?'&cc=1':'');}
   document.getElementById('q').addEventListener('keydown',function(e){if(e.key==='Enter')go();});
 

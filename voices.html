@@ -27,7 +27,7 @@
  <div class="wrap">
    <button class="back" onclick="history.length>1?history.back():location.href='admin.html'">חזרה</button>
    <h1 style="margin-top:14px">בחירת קול לעוזר</h1>
-   <p class="sub">לחצו "נסה" כדי לשמוע כל קול, ואז "בחר". הבחירה נשמרת במכשיר הזה.</p>
+   <p class="sub">לחצו "נסה" כדי לשמוע הדגמה של כחצי דקה בכל קול (לחיצה נוספת עוצרת), ואז "בחר". הבחירה נשמרת במכשיר הזה.</p>
 
    <div class="card">
      <h2 style="margin:0 0 6px;font-size:21px">קול טבעי (דרך בקלות)</h2>
@@ -72,9 +72,21 @@
     h+='<div class="v'+(!curCloud?' sel':'')+'" style="margin-top:14px"><div class="n">קול המכשיר בלבד<small>בלי קול טבעי</small></div><button class="pick" onclick="pickCloud(\'\',\'\')">בחר</button></div>';
     el.innerHTML=h;
   }
-  function testCloud(m,v,btn){try{if(tAudio)tAudio.pause();if(btn)btn.textContent='טוען…';
-    tAudio=new Audio(HUB+'/tts?model='+encodeURIComponent(m)+'&voice='+encodeURIComponent(v)+'&text='+encodeURIComponent(SAMPLE));
-    tAudio.onplaying=function(){if(btn)btn.textContent='נסה';};tAudio.onerror=function(){if(btn)btn.textContent='לא זמין';};tAudio.play();}catch(e){}}
+  var LONG=['שלום סבא, בוקר טוב. אני העוזר של השיעורים, ואני כאן כדי לעזור לך למצוא שיעור תורה שתרצה לשמוע. אפשר לבקש ממני שיעור של הרב זמיר כהן, שיעור על פרשת השבוע, או שיעור בנושא אמונה וביטחון.',
+    'אם תרצה, אחזיר את השיעור חצי דקה אחורה, אגביר את הקול, או אפעיל כתוביות בעברית. מצאתי שלושה שיעורים חדשים מהשבוע האחרון. הראשון נמשך ארבעים וחמש דקות. להפעיל אותו עכשיו? כשתרצה לדבר איתי שוב, פשוט לחץ על הכפתור.'];
+  var tBtn=null,tRun=0;
+  function stopTest(){tRun++;try{if(tAudio)tAudio.pause();}catch(e){}tAudio=null;if(tBtn){tBtn.textContent='נסה';tBtn=null;}}
+  // "נסה" plays a ~30 second demo (two parts, the second prefetched); pressing again stops it
+  function testCloud(m,v,btn){
+    if(btn&&btn===tBtn){stopTest();return;}
+    stopTest();var my=tRun;tBtn=btn||null;if(btn)btn.textContent='טוען…';
+    var auds=LONG.map(function(t){var a=new Audio(HUB+'/tts?model='+encodeURIComponent(m)+'&voice='+encodeURIComponent(v)+'&text='+encodeURIComponent(t));a.preload='auto';return a;});
+    function play(i){if(my!==tRun)return;if(i>=auds.length){stopTest();return;}
+      var a=auds[i];tAudio=a;a.onplaying=function(){if(my===tRun&&btn)btn.textContent='עצור';};
+      a.onended=function(){play(i+1);};a.onerror=function(){if(my!==tRun)return;if(btn)btn.textContent='לא זמין';tBtn=null;};
+      try{var pr=a.play();if(pr&&pr.catch)pr.catch(function(){});}catch(e){}}
+    play(0);
+  }
   function pickCloud(m,v){curCloud=v;curModel=m;showCloud();if(v)testCloud(m,v);}
   document.getElementById('cloud').textContent='טוען קולות…';
   fetch(HUB+'/tts/voices').then(function(r){return r.json();}).then(function(d){CV=(d&&(d.data||d.voices))||[];showCloud();}).catch(function(){showCloud();});

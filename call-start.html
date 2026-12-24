@@ -32,11 +32,30 @@
      <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2a1 1 0 0 1 1-.24c1.1.4 2.3.6 3.5.6a1 1 0 0 1 1 1V20a1 1 0 0 1-1 1A17 17 0 0 1 3 4a1 1 0 0 1 1-1h3.5a1 1 0 0 1 1 1c0 1.2.2 2.4.6 3.5a1 1 0 0 1-.24 1z"/></svg>
      התקשר לסבא
    </button>
+   <button class="call" id="joinBtn" style="display:none;background:#1E5A9C" onclick="joinActive()">
+     הצטרף לשיחה שכבר פעילה
+   </button>
+   <div class="note" id="joinNote" style="display:none"></div>
    <div class="note">הקישור הזה נועד לבני המשפחה. שמרו אותו במועדפים.</div>
  </div>
 <script>
   var HUB='https://saba-hub.men3535.workers.dev';
   try{var last=localStorage.getItem('callerName');if(last)document.getElementById('name').value=last;}catch(e){}
+  // group calls: if someone already called grandpa, offer to join the same room instead of opening a new one
+  var active=null;
+  function checkActive(){fetch(HUB+'/call/active').then(function(r){return r.json();}).then(function(d){
+    active=(d&&d.active)?d:null;
+    document.getElementById('joinBtn').style.display=active?'flex':'none';
+    var n=document.getElementById('joinNote');n.style.display=active?'block':'none';
+    if(active)n.textContent='יש שיחה פעילה שפתח/ה '+active.from+'. אפשר להצטרף אליה.';
+  }).catch(function(){});}
+  checkActive();setInterval(checkActive,5000);
+  function joinActive(){
+    if(!active)return;
+    var name=(document.getElementById('name').value||'').trim()||'המשפחה';
+    try{localStorage.setItem('callerName',name);}catch(e){}
+    location.href='call.html?room='+encodeURIComponent(active.room)+'&name='+encodeURIComponent(name)+'&from='+encodeURIComponent('סבא והמשפחה');
+  }
   function callSaba(){
     var name=(document.getElementById('name').value||'').trim()||'המשפחה';
     try{localStorage.setItem('callerName',name);}catch(e){}

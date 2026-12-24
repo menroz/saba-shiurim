@@ -402,7 +402,7 @@ export default {
         const model = body.model || smodel || env.DEFAULT_MODEL || 'gemini';
         const sys = systemPrompt(ctx);
         let res;
-        if (model === 'gateway' && env.GATEWAY_URL && env.GATEWAY_KEY) res = await callGateway(env.GATEWAY_URL, env.GATEWAY_KEY, env.GATEWAY_MODEL, sys, messages);
+        if (model === 'gateway' && env.GATEWAY_URL && env.GATEWAY_KEY) res = await callGateway(env.GATEWAY_URL, env.GATEWAY_KEY, body.gwmodel || env.GATEWAY_MODEL, sys, messages);
         else if (model === 'claude' && env.ANTHROPIC_API_KEY) res = await callAnthropic(env.ANTHROPIC_API_KEY, sys, messages);
         else if (model === 'openai' && env.OPENAI_API_KEY) res = await callOpenAI(env.OPENAI_API_KEY, sys, messages);
         else if (model === 'gemini' && env.GEMINI_API_KEY) res = await callGemini(env.GEMINI_API_KEY, sys, messages, body.gmodel);

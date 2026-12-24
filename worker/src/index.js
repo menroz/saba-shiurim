@@ -249,15 +249,22 @@ export default {
         let hz = { items: [], error: null };
         try {
           const q = url.searchParams.get('q') || '';
-          const off = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10) || 0);
-          // newest -> oldest everywhere
-          const hr = await fetch('https://hamchazek.com/api/search?sort=date&offset=' + off + '&q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
-          const hj = await hr.json();
-          hz.hasMore = !!(hj && hj.hasMore); hz.nextOffset = off + (((hj && hj.results) || []).length || 24);
-          hz.items = ((hj && hj.results) || []).filter(function (x) { return x.kind === 'video' && !x.isLiveNow && (x.durationSeconds || 0) >= 120; }).map(function (x) {
-            const th = x.thumbnails || {};
-            return { id: x.id, title: x.title || '', channel: x.channelTitle || '', thumb: th.high || th.medium || th.default || '', published: x.publishedAt || '', duration: x.durationLabel || '', source: 'hamchazek' };
-          });
+          let off = Math.max(0, parseInt(url.searchParams.get('offset') || '0', 10) || 0);
+          const seen = {};
+          // newest -> oldest everywhere; many results are shorts, so read up to 3 pages until there are enough full lessons
+          for (let page = 0; page < 3; page++) {
+            const hr = await fetch('https://hamchazek.com/api/search?sort=date&offset=' + off + '&q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
+            const hj = await hr.json();
+            const raw = (hj && hj.results) || [];
+            raw.forEach(function (x) {
+              if (x.kind !== 'video' || x.isLiveNow || (x.durationSeconds || 0) < 120 || seen[x.id]) return;
+              seen[x.id] = 1; const th = x.thumbnails || {};
+              hz.items.push({ id: x.id, title: x.title || '', channel: x.channelTitle || '', thumb: th.high || th.medium || th.default || '', published: x.publishedAt || '', duration: x.durationLabel || '', source: 'hamchazek' });
+            });
+            off += raw.length || 24;
+            hz.hasMore = !!(hj && hj.hasMore) && raw.length > 0; hz.nextOffset = off;
+            if (!hz.hasMore || hz.items.length >= 12) break;
+          }
           hz.items.sort(function (a, b) { return a.published < b.published ? 1 : (a.published > b.published ? -1 : 0); });
         } catch (e) { hz.error = String(e); }
         if (!hz.error && hz.items.length) ectx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(hz), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'max-age=1800' } })));

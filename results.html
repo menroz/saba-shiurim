@@ -60,7 +60,7 @@
     var href='player.html?v='+encodeURIComponent(x.id)+(cc?'&cc=1':'');
     return '<a class="cardlink" href="'+href+'"><div class="rcard"><div class="th">'+
       '<img src="'+(x.thumb||('https://i.ytimg.com/vi/'+x.id+'/hqdefault.jpg'))+'" alt="" onerror="this.style.display=\'none\'">'+
-      '<span class="src">יוטיוב</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>'+
+      '<span class="src">יוטיוב'+(x.duration?' · '+esc(x.duration):'')+'</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>'+
       '<div class="info"><div class="rt">'+esc(x.title)+'</div><div class="rr">'+esc(x.channel)+'</div></div></div></a>';
   }
   function show(html){document.getElementById('grid').innerHTML=html;}

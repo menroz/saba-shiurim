@@ -240,11 +240,25 @@ export default {
 
     // ---- real content via YouTube Data API (key is a server secret) ----
     if (url.pathname.startsWith('/yt/')) {
-      if (!env.YOUTUBE_API_KEY) return json({ items: [], error: 'no_key', message: 'מפתח YouTube עדיין לא הוגדר' });
       const cache = caches.default;
       const cacheKey = new Request(url.toString());
       const hit = await cache.match(cacheKey);
       if (hit) return hit;
+      // no YouTube key -> use hamchazek.com as the search gateway (returns YouTube videos, Torah content only)
+      if (!env.YOUTUBE_API_KEY) {
+        let hz = { items: [], error: null };
+        try {
+          const q = url.searchParams.get('q') || '';
+          const hr = await fetch('https://hamchazek.com/api/search?q=' + encodeURIComponent(q), { headers: { 'Accept': 'application/json', 'User-Agent': 'Mozilla/5.0' } });
+          const hj = await hr.json();
+          hz.items = ((hj && hj.results) || []).filter(function (x) { return x.kind === 'video' && !x.isLiveNow && (x.durationSeconds || 0) >= 120; }).map(function (x) {
+            const th = x.thumbnails || {};
+            return { id: x.id, title: x.title || '', channel: x.channelTitle || '', thumb: th.high || th.medium || th.default || '', published: x.publishedAt || '', duration: x.durationLabel || '', source: 'hamchazek' };
+          });
+        } catch (e) { hz.error = String(e); }
+        if (!hz.error && hz.items.length) ectx.waitUntil(cache.put(cacheKey, new Response(JSON.stringify(hz), { headers: { ...CORS, 'Content-Type': 'application/json', 'Cache-Control': 'max-age=1800' } })));
+        return json(hz);
+      }
       let out;
       try {
         if (url.pathname === '/yt/search') {

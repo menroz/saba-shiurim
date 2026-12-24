@@ -181,9 +181,14 @@
     {id:"x5wiwt6wkx4",t:"שלום בית אמיתי",r:"הרב זמיר כהן"}
   ];
   var rec=document.getElementById('recent');
-  RECENT.forEach(function(x){var a=document.createElement('a');a.className='cardlink';a.href='player.html?v='+x.id;
-    a.innerHTML='<div class="rcard"><div class="th"><img src="https://i.ytimg.com/vi/'+x.id+'/hqdefault.jpg" alt="" onerror="this.style.display=\'none\'"><span class="src">יוטיוב</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>'+
-      '<div class="info"><div class="rt">'+x.t+'</div><div class="rr">'+x.r+'</div></div></div>';rec.appendChild(a);});
+  function recCard(x){return '<a class="cardlink" href="player.html?v='+encodeURIComponent(x.id)+'"><div class="rcard"><div class="th"><img src="https://i.ytimg.com/vi/'+x.id+'/hqdefault.jpg" alt="" onerror="this.style.display=\'none\'"><span class="src">יוטיוב'+(x.d?' · '+x.d:'')+'</span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></div>'+
+      '<div class="info"><div class="rt"></div><div class="rr"></div></div></div></a>';}
+  function drawRecent(list){rec.innerHTML=list.map(recCard).join('');var c=rec.querySelectorAll('.rcard');list.forEach(function(x,i){c[i].querySelector('.rt').textContent=x.t.length>52?x.t.slice(0,50)+'…':x.t;c[i].querySelector('.rr').textContent=x.r;});}
+  drawRecent(RECENT);
+  // real latest lessons (through the hub); the built-in list stays if there is no connection
+  fetch(HUB+'/yt/search?q='+encodeURIComponent('שיעורי תורה')).then(function(r){return r.json();}).then(function(d){
+    var it=(d&&d.items)||[]; if(it.length>=4)drawRecent(it.slice(0,4).map(function(x){return {id:x.id,t:x.title,r:x.channel,d:x.duration};}));
+  }).catch(function(){});
 </script>
 </body>
 </html>

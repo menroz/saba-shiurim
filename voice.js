@@ -28,11 +28,25 @@
   function show(s, h) { ensureUI(); sEl.textContent = s; hEl.textContent = h || ''; el.classList.add('show'); }
   function hide() { if (el) el.classList.remove('show'); }
 
-  var sabaAudio=null;
-  function sabaStopCloud(){try{if(sabaAudio){sabaAudio.pause();sabaAudio=null;}}catch(e){}}
-  function sabaCloudSpeak(t,voice,cb,fail){var done=false,a=null;function ok(){if(done)return;done=true;if(cb)cb();}function bad(){if(done)return;done=true;try{if(a)a.pause();}catch(e){}fail();}
-    try{sabaStopCloud();a=new Audio('https://saba-hub.men3535.workers.dev/tts?voice='+encodeURIComponent(voice)+'&text='+encodeURIComponent(t));sabaAudio=a;a.onended=ok;a.onerror=bad;var p=a.play();if(p&&p.catch)p.catch(bad);setTimeout(function(){if(a.readyState<2)bad();},8000);}catch(e){bad();}}
-  function speak(t,cb){var p=sabaVP();if(p.cloud&&t){sabaCloudSpeak(t,p.cloud,cb,function(){deviceSpeak(t,cb);});return;}deviceSpeak(t,cb);}
+  var sabaAudio=null,sabaSeq=0;
+  function sabaStopCloud(){sabaSeq++;try{if(sabaAudio){sabaAudio.pause();sabaAudio=null;}}catch(e){}}
+  function sabaTtsUrl(t,p){return 'https://saba-hub.men3535.workers.dev/tts?model='+encodeURIComponent(p.cloudModel)+'&voice='+encodeURIComponent(p.cloud)+'&text='+encodeURIComponent(t);}
+  // natural voice through bekalut: sentence by sentence (all prefetched), any failure -> device voice for the rest, silently
+  function sabaCloudSpeak(t,p,cb,fail){
+    sabaStopCloud();var my=sabaSeq,i=0;
+    var parts=(t.match(/[^.!?…]+[.!?…]*/g)||[t]).map(function(x){return x.trim();}).filter(Boolean);
+    var auds=parts.map(function(x){var a=new Audio(sabaTtsUrl(x,p));a.preload='auto';return a;});
+    function next(){
+      if(my!==sabaSeq)return; if(i>=auds.length){if(cb)cb();return;}
+      var a=auds[i],idx=i,settled=false;i++;sabaAudio=a;
+      function bad(){if(settled||my!==sabaSeq)return;settled=true;try{a.pause();}catch(e){}sabaSeq++;fail(parts.slice(idx).join(' '));}
+      a.onended=function(){if(settled)return;settled=true;next();};a.onerror=bad;
+      try{var pr=a.play();if(pr&&pr.catch)pr.catch(bad);}catch(e){bad();}
+      setTimeout(function(){if(!settled&&a.currentTime===0&&a.readyState<3)bad();},6000);
+    }
+    next();
+  }
+  function speak(t,cb){var p=sabaVP();if(p.cloud&&p.cloudModel&&t){sabaCloudSpeak(t,p,cb,function(rest){deviceSpeak(rest,cb);});return;}deviceSpeak(t,cb);}
   function deviceSpeak(t, cb) {
     var fired = false; function go() { if (fired) return; fired = true; if (cb) cb(); }
     try {

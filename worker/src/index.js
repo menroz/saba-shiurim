@@ -267,21 +267,31 @@ export default {
       return resp;
     }
 
+    // ---- voices list from the gateway ----
+    if (url.pathname === '/tts/voices') {
+      if (!(env.GATEWAY_URL && env.GATEWAY_KEY)) return json({ error: 'no_gateway', voices: [] });
+      const vr = await fetch(env.GATEWAY_URL.replace(/\/+$/, '') + '/audio/voices', { headers: { 'Authorization': 'Bearer ' + env.GATEWAY_KEY } });
+      let vj = {}; try { vj = await vr.json(); } catch (e) { }
+      return json(vj, vr.ok ? 200 : 502);
+    }
+
     // ---- cloud voice: GET /tts?text=...&voice=Charon[&model=] -> audio/wav (cached) ----
     if (url.pathname === '/tts') {
       const text = (url.searchParams.get('text') || '').slice(0, 400);
       if (!text) return json({ error: 'missing text' }, 400);
       const cache = caches.default, ck = new Request(url.toString());
       const hit = await cache.match(ck); if (hit) return hit;
-      // engine=openai -> through the bekalut gateway (OpenAI-compatible /audio/speech), once bekalut exposes it
-      if (url.searchParams.get('engine') === 'openai') {
+      // default engine: bekalut gateway (/audio/speech). engine=gemini keeps the old Gemini voices.
+      if (url.searchParams.get('engine') !== 'gemini') {
         if (!(env.GATEWAY_URL && env.GATEWAY_KEY)) return json({ error: 'no_gateway' }, 503);
+        const model = url.searchParams.get('model') || 'grok-tts';
+        const payload = { model: model, voice: url.searchParams.get('voice') || (model === 'grok-tts' ? 'atlas' : 'onyx'), input: text, response_format: 'mp3' };
+        if (model === 'grok-tts') payload.language = 'he';
         const gr = await fetch(env.GATEWAY_URL.replace(/\/+$/, '') + '/audio/speech', {
-          method: 'POST', headers: { 'Authorization': 'Bearer ' + env.GATEWAY_KEY, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: url.searchParams.get('model') || 'gpt-4o-mini-tts', voice: url.searchParams.get('voice') || 'onyx', input: text, response_format: 'mp3' })
+          method: 'POST', headers: { 'Authorization': 'Bearer ' + env.GATEWAY_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
         });
-        if (!gr.ok) return json({ error: 'gateway_tts_unavailable', status: gr.status, detail: (await gr.text()).slice(0, 200) }, 502);
-        const gresp = new Response(await gr.arrayBuffer(), { headers: { ...CORS, 'Content-Type': 'audio/mpeg', 'Cache-Control': 'max-age=604800' } });
+        if (!gr.ok) return json({ error: 'gateway_tts_unavailable', status: gr.status, detail: (await gr.text()).slice(0, 300) }, 502);
+        const gresp = new Response(await gr.arrayBuffer(), { headers: { ...CORS, 'Content-Type': gr.headers.get('Content-Type') || 'audio/mpeg', 'Cache-Control': 'max-age=604800' } });
         ectx.waitUntil(cache.put(ck, gresp.clone()));
         return gresp;
       }

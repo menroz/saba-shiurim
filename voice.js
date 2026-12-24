@@ -5,7 +5,7 @@
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   var NATIVE = !!(window.AndroidSpeech && window.AndroidSpeech.available && window.AndroidSpeech.available());
   var HUB = 'https://saba-hub.men3535.workers.dev';
-  function sabaVP(){try{return JSON.parse(localStorage.getItem('sabaVoice')||'{}');}catch(e){return {};}}
+  function sabaVP(){var p={};try{p=JSON.parse(localStorage.getItem('sabaVoice')||'{}')||{};}catch(e){p={};}if(p.cloudModel===undefined){p.cloud='kepler';p.cloudModel='grok-tts';}return p;}
   (function(){try{var p=sabaVP(),A=window.AndroidSpeech;if(!A)return;if(p.name&&A.setVoice)A.setVoice(p.name);if(p.rate&&A.setRate)A.setRate(p.rate);if(p.pitch&&A.setPitch)A.setPitch(p.pitch);}catch(e){}})();
   var el, sEl, hEl, epoch = 0, active = false, listening = false, convo = [], rec = null, opts = {};
 

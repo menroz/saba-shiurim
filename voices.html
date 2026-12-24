@@ -55,7 +55,7 @@
   var SAMPLE='שלום, אני העוזר של השיעורים. איזה שיעור תרצה לשמוע היום?';
   var A=window.AndroidSpeech, NATIVE=!!(A&&A.available&&A.available());
   var prefs={};try{prefs=JSON.parse(localStorage.getItem('sabaVoice')||'{}');}catch(e){}
-  var cur=prefs.name||'', voices=[], curCloud=prefs.cloudModel?(prefs.cloud||''):'', curModel=prefs.cloudModel||'';
+  var cur=prefs.name||'', voices=[], curCloud=prefs.cloudModel===undefined?'kepler':(prefs.cloudModel?(prefs.cloud||''):''), curModel=prefs.cloudModel===undefined?'grok-tts':(prefs.cloudModel||'');
   var HUB='https://saba-hub.men3535.workers.dev', tAudio=null, CV=[];
   var ML={'grok-tts':'Grok','gpt-4o-mini-tts':'GPT'}, GL={male:'גבר',female:'אישה',neutral:'ניטרלי'};
   function cRow(v){var on=(v.id===curCloud&&v.model===curModel);

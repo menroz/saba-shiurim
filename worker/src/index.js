@@ -241,6 +241,13 @@ export class Hub {
     return new Response('hub do: not found', { status: 404 });
   }
 }
+// settings are read on every turn: keep them in memory for 30 seconds instead of asking the storage each time
+let stMem = null, stAt = 0;
+async function getSettings(env) {
+  if (stMem && Date.now() - stAt < 30000) return stMem;
+  try { stMem = (await hubCall(env, '/settings/get')) || {}; stAt = Date.now(); } catch (e) { }
+  return stMem || {};
+}
 function hubStub(env) { return env.HUB.get(env.HUB.idFromName('saba')); }
 async function hubCall(env, path, bodyObj) {
   const r = await hubStub(env).fetch(new Request('https://do' + path, {
@@ -278,7 +285,8 @@ const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type',
-  'Access-Control-Expose-Headers': 'X-BK-Lane, X-Saba-Model, X-Saba-Fallback, X-BK-TTS-Model'
+  'Access-Control-Max-Age': '86400',
+  'Access-Control-Expose-Headers': 'X-Saba-Prep, X-Saba-Up, X-BK-Lane, X-Saba-Model, X-Saba-Fallback, X-BK-TTS-Model'
 };
 function json(o, status) {
   return new Response(JSON.stringify(o), { status: status || 200, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -400,13 +408,15 @@ export default {
     // ---- streaming chat through the bekalut gateway: the stream is passed on at once, never buffered ----
     if (url.pathname === '/chat' && req.method === 'POST') {
       if (!(env.GATEWAY_URL && env.GATEWAY_KEY)) return json({ error: 'no_gateway' }, 503);
+      const tIn = Date.now();
       const body = await req.json().catch(function () { return {}; });
+      if (body.warm) { await getSettings(env); return new Response(null, { status: 204, headers: CORS }); }   // sent when the mic opens, so the connection is ready before he finishes talking
       let messages = (Array.isArray(body.messages) ? body.messages : []).slice(-12).map(function (m) {
         return { role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 500) };
       });
       while (messages.length && messages[messages.length - 1].role !== 'user') messages.pop();
       if (!messages.length) return json({ error: 'no_user_message' }, 400);
-      let st = {}; try { st = await hubCall(env, '/settings/get'); } catch (e) { }
+      const st = await getSettings(env);
       const DEF = 'gpt-5.4-mini';
       const want = body.model || st.model || DEF;
       const sys = streamPrompt(body.context || {});
@@ -417,10 +427,11 @@ export default {
           body: JSON.stringify({ model: m, stream: true, max_tokens: 300, messages: [{ role: 'system', content: sys }].concat(messages) })
         });
       };
+      const tUp = Date.now();
       let used = want, fb = false, r = await call(want);
       if (!r.ok && want !== DEF) { r = await call(DEF); used = DEF; fb = true; }   // one retry with the default model
       if (!r.ok) return json({ error: 'chat_failed', status: r.status, detail: (await r.text()).slice(0, 300) }, 502);
-      return new Response(r.body, { headers: { ...CORS, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-BK-Lane': r.headers.get('X-BK-Lane') || '', 'X-Saba-Model': used, 'X-Saba-Fallback': fb ? '1' : '0' } });
+      return new Response(r.body, { headers: { ...CORS, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-BK-Lane': r.headers.get('X-BK-Lane') || '', 'X-Saba-Prep': String(tUp - tIn), 'X-Saba-Up': String(Date.now() - tUp), 'X-Saba-Model': used, 'X-Saba-Fallback': fb ? '1' : '0' } });
     }
 
     // ---- models list straight from the gateway (never hard-coded) ----
@@ -434,7 +445,7 @@ export default {
     // ---- measurements: lane, time to first text, time to first sound ----
     if (url.pathname === '/metrics' && req.method === 'POST') {
       const b = await req.json().catch(function () { return {}; });
-      const m = {}; ['lane', 'model', 'fallback', 'ttft', 'done', 'ttfa', 'voice', 'ttsModel', 'ttsLane', 'speech', 'screen', 'device', 'chars', 'err'].forEach(function (k) { if (b[k] !== undefined) m[k] = typeof b[k] === 'string' ? b[k].slice(0, 80) : b[k]; });
+      const m = {}; ['hdr', 'prep', 'up', 'lane', 'model', 'fallback', 'ttft', 'done', 'ttfa', 'voice', 'ttsModel', 'ttsLane', 'speech', 'screen', 'device', 'chars', 'err'].forEach(function (k) { if (b[k] !== undefined) m[k] = typeof b[k] === 'string' ? b[k].slice(0, 80) : b[k]; });
       return json(await hubCall(env, '/metrics/add', m));
     }
     if (url.pathname === '/metrics') { return json(await hubCall(env, '/metrics/list')); }

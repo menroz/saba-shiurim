@@ -176,6 +176,7 @@
       fetch(HUB + '/metrics', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m) }).catch(function () { });
     } catch (e) { }
   }
+  function warm() { if (engine() !== 'classic') { try { fetch(HUB + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"warm":true}' }).catch(function () { }); } catch (e) { } } }
   function userSaid(text) {
     // obvious one-word commands (stop / continue / louder...) are done instantly, without waiting for the AI
     var quick = null; try { quick = opts.quick ? opts.quick(text) : null; } catch (e) { }
@@ -233,6 +234,7 @@
     setTimeout(function () { if (ep === epoch && !finished && m.ttft === undefined) show('think', 'החיבור איטי, עוד רגע…', '', text); }, 3500);
     fetch(HUB + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
       if (!r.ok || !r.body) throw new Error('http ' + r.status);
+      m.hdr = Math.round(performance.now() - t0); m.prep = +r.headers.get('X-Saba-Prep') || 0; m.up = +r.headers.get('X-Saba-Up') || 0;
       m.lane = r.headers.get('X-BK-Lane') || ''; m.model = r.headers.get('X-Saba-Model') || ''; m.fallback = r.headers.get('X-Saba-Fallback') === '1' || !!retried;
       var rd = r.body.getReader(), dec = new TextDecoder(), buf = '';
       function read() {
@@ -274,7 +276,7 @@
       opts = o || {};
       if (!SR && !NATIVE) { alert('זיהוי דיבור נתמך בדפדפן כרום או באפליקציה המותקנת.'); return; }
       if (active) { if (listening) cancel(); else interrupt(); return; }
-      stopCloud(); epoch++; convo = []; active = true; openMic();
+      stopCloud(); epoch++; convo = []; active = true; warm(); openMic();
     },
     cancel: cancel
   };

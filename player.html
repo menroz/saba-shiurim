@@ -167,12 +167,20 @@
   var pv=new URLSearchParams(location.search).get('v'); if(pv){VIDEOS.unshift({id:pv});}
   var vi=0,player=null,ready=false,watch=null;
 
-  (function(){var s=document.createElement('script');s.src="https://www.youtube.com/iframe_api";document.head.appendChild(s);})();
-  window.onYouTubeIframeAPIReady=function(){
-    player=new YT.Player('yt',{host:'https://www.youtube-nocookie.com',videoId:VIDEOS[vi].id,
+  // loading YouTube: the script is retried, and if the player stays silent it is rebuilt once on the regular YouTube address
+  var ytStage='script',ytT0=Date.now();
+  function loadApi(n){var s=document.createElement('script');s.src="https://www.youtube.com/iframe_api"+(n?'?r='+n:'');
+    s.onerror=function(){ytStage='script-failed';if(n<2&&!ready)setTimeout(function(){loadApi(n+1);},1500);};document.head.appendChild(s);}
+  function makePlayer(host){
+    ytStage='player:'+(host.indexOf('nocookie')>0?'nocookie':'youtube');
+    if(!document.getElementById('yt')||document.getElementById('yt').tagName==='IFRAME'){var o=document.getElementById('yt');if(o)o.remove();var d=document.createElement('div');d.id='yt';document.querySelector('.stage').insertBefore(d,document.getElementById('shield'));}
+    player=new YT.Player('yt',{host:host,videoId:VIDEOS[vi].id,
       playerVars:{enablejsapi:1,controls:0,rel:0,modestbranding:1,disablekb:1,fs:0,iv_load_policy:3,playsinline:1,cc_load_policy:0,hl:'he',origin:location.origin},
       events:{onReady:onReady,onStateChange:onState,onApiChange:onApiChange,onError:onErr}});
-  };
+  }
+  window.onYouTubeIframeAPIReady=function(){makePlayer('https://www.youtube-nocookie.com');
+    setTimeout(function(){if(!ready)makePlayer('https://www.youtube.com');},8000);};
+  loadApi(0);
   function onReady(){ready=true;var d=document.getElementById('vfail');if(d)d.style.display='none';}
   function onApiChange(){try{player.loadModule('captions');setCC();}catch(e){}}
 
@@ -282,7 +290,13 @@
     d.firstChild.textContent=msg;d.style.display='flex';}
   function vlog(e){try{fetch('https://saba-hub.men3535.workers.dev/metrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({err:e,screen:'player',device:window.AndroidSpeech?'app':'web'})}).catch(function(){});}catch(x){}}
   function onErr(e){var c=e&&e.data;vlog('video:'+c+':'+VIDEOS[vi].id);vidFail((c===101||c===150||c===153)?'השיעור הזה לא מורשה לניגון כאן':(c===100?'השיעור הוסר מיוטיוב':'השיעור לא נטען'));}
-  setTimeout(function(){if(!ready){vlog('video:not-loaded');vidFail('הווידאו לא נטען. בדקו את האינטרנט');}},15000);
+  // still nothing after 18 seconds: find out whether the internet is weak or YouTube itself is blocked on this device
+  function probe(u,o){var t=Date.now();return new Promise(function(ok){var d=setTimeout(function(){ok(-1);},6000);fetch(u,o).then(function(){clearTimeout(d);ok(Date.now()-t);}).catch(function(){clearTimeout(d);ok(-1);});});}
+  setTimeout(function(){if(ready)return;
+    Promise.all([probe('https://saba-hub.men3535.workers.dev/config?p='+Date.now(),{cache:'no-store'}),probe('https://www.youtube.com/favicon.ico?p='+Date.now(),{mode:'no-cors',cache:'no-store'})]).then(function(x){
+      if(ready)return; vlog('video:'+ytStage+' net='+x[0]+' yt='+x[1]);
+      vidFail(x[0]<0?'אין חיבור לאינטרנט כרגע':(x[1]<0?'יוטיוב חסום או לא נגיש במכשיר הזה':(x[0]>2500||x[1]>2500?'האינטרנט איטי מאוד כרגע':'הווידאו לא נטען')));});
+  },18000);
   addEventListener('keydown',function(e){e.preventDefault();},true);
 
   // ---- seek bar ----

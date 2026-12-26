@@ -33,7 +33,8 @@
       + '<button class="x" id="svX">ביטול</button>';
     host.appendChild(el);
     sEl = document.getElementById('svSt'); hEl = document.getElementById('svHd'); uEl = document.getElementById('svUs');
-    document.getElementById('svX').onclick = cancel;
+    document.getElementById('svX').onclick = function (e) { e.stopPropagation(); cancel(); };
+    el.onclick = function () { if (active && !listening) interrupt(); };
   }
   // mode: listen (green, pulsing = "I hear you now") | think (orange) | speak (blue) | info
   function show(mode, status, big, user) {
@@ -112,20 +113,29 @@
   }
   function startRec(ep) {
     try { rec && rec.abort && rec.abort(); } catch (e) { }
-    rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = true; rec.maxAlternatives = 1; rec.continuous = true;
+    rec = new SR(); rec.lang = 'he-IL'; rec.interimResults = true; rec.maxAlternatives = 1;
+    rec.continuous = !/Android/i.test(navigator.userAgent); // Chrome on Android repeats phrases in continuous mode; there we restart after each phrase
     var base = heard;
     rec.onresult = function (e) {
       if (ep !== epoch || turnDone) return;
-      var t = ''; for (var i = 0; i < e.results.length; i++) t += e.results[i][0].transcript;
+      var t = '';
+      for (var i = 0; i < e.results.length; i++) { // a result that repeats the previous text replaces it instead of being added
+        var x = (e.results[i][0].transcript || '').trim(); if (!x) continue;
+        if (x.indexOf(t) === 0) t = x; else if (t.indexOf(x) !== 0) t += ' ' + x;
+      }
       heard = (base ? base + ' ' : '') + t.trim();
       if (!meaningful(heard)) return;
       show('listen', 'שומע אותך…', heard);
       clearTimeout(silenceT); silenceT = setTimeout(function () { finishTurn(ep); }, SILENCE_MS);
     };
-    rec.onerror = function () { };
+    rec.onerror = function (e) {
+      var c = (e && e.error) || ''; if (ep !== epoch || turnDone) return;
+      if (c === 'not-allowed' || c === 'service-not-allowed' || c === 'audio-capture') micFail(c, 'אין גישה למיקרופון', 'צריך לאשר מיקרופון בהגדרות');
+      else if (c === 'network') micFail(c, 'אין חיבור', 'האינטרנט חלש, נסו שוב בעוד רגע');
+    };
     rec.onend = function () { // the browser stopped by itself: keep listening until a real pause or the no-speech limit
       if (ep !== epoch || turnDone || !active) return;
-      if (meaningful(heard)) { clearTimeout(silenceT); silenceT = setTimeout(function () { finishTurn(ep); }, 700); }
+      if (meaningful(heard)) { clearTimeout(silenceT); silenceT = setTimeout(function () { finishTurn(ep); }, 900); }
       setTimeout(function () { if (ep === epoch && !turnDone && active) startRec(ep); }, 150);
     };
     try { rec.start(); } catch (e) { }
@@ -136,6 +146,15 @@
     turnDone = true; clearTimers(); listening = false;
     try { if (rec) rec.abort(); } catch (e) { }
     userSaid(heard.trim());
+  }
+  function micFail(code, title, msg) {
+    turnDone = true; clearTimers(); listening = false; active = false; show('info', title, msg);
+    sendMetrics({ err: 'mic:' + code, screen: getCtx().screen || '' }); setTimeout(function () { if (!active) hide(); }, 4500);
+  }
+  // pressing the mic (or the bubble) while the assistant talks: he goes quiet and listens, the conversation continues
+  function interrupt() {
+    epoch++; stopCloud(); try { speechSynthesis.cancel(); } catch (e) { } if (NATIVE) { try { window.AndroidSpeech.stopSpeak(); } catch (e) { } }
+    openMic();
   }
   function endQuiet() { turnDone = true; clearTimers(); listening = false; active = false; try { if (rec) rec.abort(); } catch (e) { } if (NATIVE) { try { window.AndroidSpeech.stopListen(); } catch (e) { } } show('info', 'לא שמעתי', 'כדי לדבר — לחץ שוב על הכפתור 🎙️'); setTimeout(function () { if (!active) hide(); }, 3000); }
 
@@ -211,6 +230,7 @@
       runAct(a);
       sp.end(function () { sendMetrics(m); closeTurn(a, ep); });
     }
+    setTimeout(function () { if (ep === epoch && !finished && m.ttft === undefined) show('think', 'החיבור איטי, עוד רגע…', '', text); }, 3500);
     fetch(HUB + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
       if (!r.ok || !r.body) throw new Error('http ' + r.status);
       m.lane = r.headers.get('X-BK-Lane') || ''; m.model = r.headers.get('X-Saba-Model') || ''; m.fallback = r.headers.get('X-Saba-Fallback') === '1' || !!retried;
@@ -253,7 +273,7 @@
     start: function (o) {
       opts = o || {};
       if (!SR && !NATIVE) { alert('זיהוי דיבור נתמך בדפדפן כרום או באפליקציה המותקנת.'); return; }
-      if (active) { cancel(); return; }
+      if (active) { if (listening) cancel(); else interrupt(); return; }
       stopCloud(); epoch++; convo = []; active = true; openMic();
     },
     cancel: cancel

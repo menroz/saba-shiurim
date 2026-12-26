@@ -173,16 +173,23 @@
       playerVars:{enablejsapi:1,controls:0,rel:0,modestbranding:1,disablekb:1,fs:0,iv_load_policy:3,playsinline:1,cc_load_policy:0,hl:'he',origin:location.origin},
       events:{onReady:onReady,onStateChange:onState,onApiChange:onApiChange,onError:onErr}});
   };
-  function onReady(){ready=true;}
+  function onReady(){ready=true;var d=document.getElementById('vfail');if(d)d.style.display='none';}
   function onApiChange(){try{player.loadModule('captions');setCC();}catch(e){}}
 
   // ---- voice: the shared engine (voice.js); manual actions always win ----
-  function talk(){ if(!window.SabaVoice)return; SabaVoice.start({
-    getContext:function(){var playing=false,t=0,d=0;try{playing=(player.getPlayerState()===1);t=Math.round(player.getCurrentTime()||0);d=Math.round(player.getDuration()||0);}catch(e){}return {screen:'player',playing:playing,time:t,duration:d};},
+  // while talking the lesson is paused (otherwise the mic hears the rabbi and never notices that grandpa finished); it resumes afterwards
+  var vResume=false,vPoll=null;
+  function voiceHold(){
+    if(!SabaVoice.supported())return;
+    if(!vPoll){vResume=ready&&player.getPlayerState()===1; if(vResume)player.pauseVideo();}
+    clearInterval(vPoll);vPoll=setInterval(function(){if(SabaVoice.isActive())return;clearInterval(vPoll);vPoll=null;if(vResume&&ready)player.playVideo();vResume=false;},250);
+  }
+  function talk(){ if(!window.SabaVoice)return; voiceHold(); SabaVoice.start({
+    getContext:function(){var playing=false,t=0,d=0;try{playing=vResume||(player.getPlayerState()===1);t=Math.round(player.getCurrentTime()||0);d=Math.round(player.getDuration()||0);}catch(e){}return {screen:'player',playing:playing,time:t,duration:d};},
     run:runAction,
     quick:function(text){var t=text.replace(/[.,!?]/g,'').trim();
-      if(/^(תעצור|עצור|עצרי|סטופ|תפסיק|הפסק|תעצור רגע|עצור רגע)$/.test(t)){if(ready)player.pauseVideo();return 'עוצר';}
-      if(/^(תמשיך|המשך|תנגן|נגן|תפעיל|הפעל|להמשיך)$/.test(t)){if(ready)player.playVideo();return 'ממשיך';}
+      if(/^(תעצור|עצור|עצרי|סטופ|תפסיק|הפסק|תעצור רגע|עצור רגע)$/.test(t)){vResume=false;if(ready)player.pauseVideo();return 'עוצר';}
+      if(/^(תמשיך|המשך|תנגן|נגן|תפעיל|הפעל|להמשיך)$/.test(t)){vResume=true;return 'ממשיך';}
       if(/^(יותר )?(חזק|תגביר|להגביר)( יותר)?$/.test(t)){vol(15);return 'מגביר';}
       if(/^(יותר )?(חלש|תחליש|להחליש|שקט)( יותר)?$/.test(t)){vol(-15);return 'מחליש';}
       return null;},
@@ -193,8 +200,8 @@
   function confirmYes(){} function confirmNo(){}
   function runAction(a){
     switch(a.action){
-      case 'pause': if(ready)player.pauseVideo(); break;
-      case 'play': if(ready)player.playVideo(); break;
+      case 'pause': vResume=false; if(ready)player.pauseVideo(); break;
+      case 'play': vResume=true; break;
       case 'seek': seekBy(Number(a.deltaSeconds)||0); break;
       case 'volume': vol(Number(a.delta)||10); break;
       case 'captions': setCaption(a.lang); break;
@@ -266,8 +273,16 @@
   function showEnd(){document.getElementById('endp').style.display='flex';}
   function hideEnd(){document.getElementById('endp').style.display='none';}
   function replay(){hideEnd();if(ready){player.seekTo(0,true);player.playVideo();}}
-  function nextVideo(){vi=(vi+1)%VIDEOS.length;hideEnd();if(player){player.loadVideoById(VIDEOS[vi].id);ccIdx=0;slow=false;document.getElementById('spdText').textContent='יותר לאט';setTimeout(setCC,1400);}}
-  function onErr(){}
+  function nextVideo(){vResume=false;var vd=document.getElementById('vfail');if(vd)vd.style.display='none';vi=(vi+1)%VIDEOS.length;hideEnd();if(player){player.loadVideoById(VIDEOS[vi].id);ccIdx=0;slow=false;document.getElementById('spdText').textContent='יותר לאט';setTimeout(setCC,1400);}}
+  // the video cannot play: say it clearly and offer a way on
+  function vidFail(msg){var d=document.getElementById('vfail');if(!d){d=document.createElement('div');d.id='vfail';
+      d.style.cssText='position:absolute;inset:0;z-index:7;background:rgba(10,14,20,.95);color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;font-size:40px;font-weight:800;text-align:center;padding:40px';
+      d.innerHTML='<div></div><button onclick="history.length>1?history.back():location.href=\'index.html\'" style="font:inherit;font-size:32px;border:0;border-radius:18px;background:#1E5A9C;color:#fff;padding:20px 44px">לבחור שיעור אחר</button><button onclick="location.reload()" style="font:inherit;font-size:28px;border:0;border-radius:18px;background:#333d4d;color:#fff;padding:16px 36px">לנסות שוב</button>';
+      document.querySelector('.stage').appendChild(d);}
+    d.firstChild.textContent=msg;d.style.display='flex';}
+  function vlog(e){try{fetch('https://saba-hub.men3535.workers.dev/metrics',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({err:e,screen:'player',device:window.AndroidSpeech?'app':'web'})}).catch(function(){});}catch(x){}}
+  function onErr(e){var c=e&&e.data;vlog('video:'+c+':'+VIDEOS[vi].id);vidFail((c===101||c===150||c===153)?'השיעור הזה לא מורשה לניגון כאן':(c===100?'השיעור הוסר מיוטיוב':'השיעור לא נטען'));}
+  setTimeout(function(){if(!ready){vlog('video:not-loaded');vidFail('הווידאו לא נטען. בדקו את האינטרנט');}},15000);
   addEventListener('keydown',function(e){e.preventDefault();},true);
 
   // ---- seek bar ----
@@ -280,9 +295,9 @@
   function ratioFromEvent(e){var rect=track.getBoundingClientRect();if(window.sabaRot){var y=(e.touches?e.touches[0].clientY:e.clientY)-rect.top;return Math.min(1,Math.max(0,y/rect.height));}var x=(e.touches?e.touches[0].clientX:e.clientX)-rect.left;return Math.min(1,Math.max(0,x/rect.width));}
   function seekToRatio(r){if(!ready)return;var d=player.getDuration()||0;fill.style.width=(r*100)+'%';knob.style.left=(r*100)+'%';tCur.textContent=fmt(r*d);player.seekTo(r*d,true);}
   // tap video = pause/resume + show bar
-  document.getElementById('shield').addEventListener('pointerdown',function(e){e.preventDefault();cancelVoice();togglePP();showSeek();});
+  document.getElementById('shield').addEventListener('pointerdown',function(e){e.preventDefault();vResume=false;cancelVoice();togglePP();showSeek();});
   // any manual control press cancels a pending voice command (manual wins)
-  var ctrlBar=document.querySelector('.controls'); if(ctrlBar)ctrlBar.addEventListener('pointerdown',function(){cancelVoice();},true);
+  var ctrlBar=document.querySelector('.controls'); if(ctrlBar)ctrlBar.addEventListener('pointerdown',function(e){if(e.target.closest&&e.target.closest('#pp'))vResume=false;cancelVoice();},true);
   function onDown(e){e.stopPropagation();dragging=true;clearTimeout(seekTimer);seekToRatio(ratioFromEvent(e));}
   function onMove(e){if(dragging)seekToRatio(ratioFromEvent(e));}
   function onUp(){if(dragging){dragging=false;clearTimeout(seekTimer);seekTimer=setTimeout(hideSeek,10000);}}

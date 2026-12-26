@@ -193,6 +193,8 @@
       var rest = say.slice(spoken), rx = /[.!?…]+\s|\n/g, mm, cut = -1;
       while ((mm = rx.exec(rest))) cut = mm.index + mm[0].length;
       if (final) cut = rest.length;
+      // a long sentence with no full stop yet: start speaking at the last comma so sound begins sooner
+      else if (cut < 0 && rest.length > 48) { var cm = rest.lastIndexOf(', '); if (cm > 24) cut = cm + 2; }
       if (cut > 0) { spoken += cut; sentences(rest.slice(0, cut).replace(/@+$/, '')).forEach(function (x) { sp.add(x); }); }
     }
     function finish() {

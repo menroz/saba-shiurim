@@ -44,17 +44,42 @@
 
      <div class="card">
        <h2>מנוע ה-AI</h2>
-       <label>בחר מנוע לעוזר הקולי</label>
-       <select id="model">
-         <option value="">ברירת מחדל של השרת</option>
-         <option value="gemini">Gemini (חינמי)</option>
-         <option value="gateway">דרך bekalut (שער)</option>
-         <option value="openai">GPT</option>
-         <option value="claude">Claude</option>
+       <p class="sub" style="margin:0 0 6px">הרשימה מגיעה מבקלות. חל על כל המכשירים מיד.</p>
+       <div class="row">
+         <div class="opt"><label>ספק</label><select id="prov" onchange="fillModels()"></select></div>
+         <div class="opt"><label>מודל</label><select id="model"></select></div>
+       </div>
+       <label>מצב העוזר</label>
+       <select id="engine">
+         <option value="stream">חדש: טקסט ודיבור תוך כדי הגעה (מומלץ)</option>
+         <option value="classic">קודם: תשובה שלמה בבת אחת (חזרה אחורה)</option>
        </select>
-       <div style="margin-top:12px"><button class="b-save" onclick="saveModel()">שמור</button></div>
+     </div>
+
+     <div class="card">
+       <h2>הקול של העוזר</h2>
+       <p class="sub" style="margin:0 0 6px">חל על כל המכשירים. דיבור קיים רק ב-Grok וב-OpenAI.</p>
+       <div class="row">
+         <div class="opt"><label>מנוע דיבור</label><select id="ttsModel" onchange="fillVoices()"></select></div>
+         <div class="opt"><label>קול</label><select id="ttsVoice"></select></div>
+       </div>
+       <div class="row" style="margin-top:12px">
+         <button class="b-ghost opt" onclick="tryVoice()">נסה את הקול</button>
+         <button class="b-ghost opt" onclick="location.href='voices.html'">הדגמות ארוכות וקול המכשיר</button>
+       </div>
+     </div>
+
+     <div class="card">
+       <button class="b-save" style="width:100%;font-size:20px;padding:16px" onclick="saveAll()">שמור הגדרות</button>
        <div class="msg" id="mmsg"></div>
-       <div id="providers"></div>
+     </div>
+
+     <div class="card">
+       <h2>מדידות (100 השיחות האחרונות)</h2>
+       <p class="sub" style="margin:0 0 8px">מסלול: fast = מהיר, php = רגיל. הזמנים בשניות מרגע שסיים לדבר.</p>
+       <div id="mstats" class="sub" style="margin:0 0 8px"></div>
+       <div style="overflow-x:auto"><table id="mtab" style="width:100%;border-collapse:collapse;font-size:14px"></table></div>
+       <div style="margin-top:10px"><button class="b-ghost" onclick="loadMetrics()">רענן</button></div>
      </div>
 
      <div class="card">
@@ -70,12 +95,6 @@
      </div>
 
      <div class="card">
-       <h2>הקול של העוזר</h2>
-       <p class="sub" style="margin:0 0 10px">בחירת קול, מהירות וגובה. יש לבחור על הטאבלט של סבא עצמו (הקולות שונים בכל מכשיר).</p>
-       <button class="b-save" onclick="location.href='voices.html'">בחירת קול</button>
-     </div>
-
-     <div class="card">
        <h2>מצב מערכת</h2>
        <div id="status" class="sub">טוען…</div>
        <div style="margin-top:10px"><button class="b-ghost" onclick="loadStatus()">רענן</button></div>
@@ -87,14 +106,57 @@
   var PW='';
   function enter(){PW=document.getElementById('pw').value||'';if(!PW){return;}
     document.getElementById('gate').style.display='none';document.getElementById('main').style.display='block';
-    loadStatus();loadSettings();}
-  function loadSettings(){fetch(HUB+'/settings/get').then(function(r){return r.json();}).then(function(s){if(s&&s.model)document.getElementById('model').value=s.model;}).catch(function(){});}
-  function saveModel(){
-    var m=document.getElementById('model').value;
-    fetch(HUB+'/settings/set',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:PW,settings:{model:m}})})
+    loadStatus();loadSettings();loadMetrics();}
+  var PN={openai:'OpenAI (GPT)',anthropic:'Claude',xai:'Grok',google:'Gemini'}, MODELS=[], VOICES=[], CUR={};
+  var DEF={model:'gpt-5.4-mini',ttsModel:'grok-tts',ttsVoice:'kepler',engine:'stream'};
+  function opt(v,t,sel){return '<option value="'+v+'"'+(sel?' selected':'')+'>'+t+'</option>';}
+  function loadSettings(){
+    Promise.all([fetch(HUB+'/settings/get').then(function(r){return r.json();}).catch(function(){return {};}),
+                 fetch(HUB+'/gw/models').then(function(r){return r.json();}).catch(function(){return {};}),
+                 fetch(HUB+'/tts/voices').then(function(r){return r.json();}).catch(function(){return {};})])
+    .then(function(a){
+      var st=a[0]||{}; CUR={model:st.model||DEF.model,ttsModel:st.ttsModel||DEF.ttsModel,ttsVoice:st.ttsVoice||DEF.ttsVoice,engine:st.engine||DEF.engine};
+      if(/^(gemini|gateway|openai|claude)$/.test(CUR.model))CUR.model=DEF.model;   // old-style value from the previous panel
+      var all=(a[1]&&a[1].data)||[]; MODELS=all.filter(function(m){return !/tts/i.test(m.id);});
+      VOICES=(a[2]&&(a[2].data||a[2].voices))||[]; var tm=(a[2]&&a[2].models)||[];
+      var provs=[];MODELS.forEach(function(m){if(provs.indexOf(m.owned_by)<0)provs.push(m.owned_by);});
+      var curProv=(MODELS.filter(function(m){return m.id===CUR.model;})[0]||{}).owned_by||provs[0];
+      document.getElementById('prov').innerHTML=provs.map(function(p){return opt(p,PN[p]||p,p===curProv);}).join('');
+      fillModels();
+      document.getElementById('ttsModel').innerHTML=tm.map(function(m){return opt(m,m==='grok-tts'?'Grok':(m==='gpt-4o-mini-tts'?'OpenAI (ייתכן שייסגר בינואר 2027)':m),m===CUR.ttsModel);}).join('')+opt('device','קול המכשיר בלבד',CUR.ttsModel==='device');
+      fillVoices();
+      document.getElementById('engine').value=CUR.engine;
+      if(!MODELS.length)document.getElementById('mmsg').textContent='לא הצלחתי לטעון את רשימת המודלים מבקלות.';
+    });
+  }
+  function fillModels(){var p=document.getElementById('prov').value;
+    document.getElementById('model').innerHTML=MODELS.filter(function(m){return m.owned_by===p;}).map(function(m){return opt(m.id,m.id+(m.id===DEF.model?' (ברירת מחדל)':''),m.id===CUR.model);}).join('');}
+  function fillVoices(){var m=document.getElementById('ttsModel').value,G={male:'גבר',female:'אישה',neutral:'ניטרלי'},ord={male:0,neutral:1,female:2};
+    var list=VOICES.filter(function(v){return v.model===m;}).sort(function(x,y){return (ord[x.gender]-ord[y.gender])||x.name.localeCompare(y.name);});
+    document.getElementById('ttsVoice').innerHTML=list.map(function(v){return opt(v.id,(G[v.gender]||'')+' · '+v.name,v.id===CUR.ttsVoice);}).join('');
+    document.getElementById('ttsVoice').disabled=(m==='device');}
+  var tA=null;
+  function tryVoice(){var m=document.getElementById('ttsModel').value,v=document.getElementById('ttsVoice').value;if(m==='device'||!v)return;
+    try{if(tA)tA.pause();tA=new Audio(HUB+'/tts?model='+encodeURIComponent(m)+'&voice='+encodeURIComponent(v)+'&text='+encodeURIComponent('שלום סבא, אני העוזר של השיעורים. איזה שיעור תרצה לשמוע היום?'));tA.play();}catch(e){}}
+  function saveAll(){
+    var st={model:document.getElementById('model').value||DEF.model,ttsModel:document.getElementById('ttsModel').value,ttsVoice:document.getElementById('ttsVoice').value||'',engine:document.getElementById('engine').value};
+    fetch(HUB+'/settings/set',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:PW,settings:st})})
     .then(function(r){return r.json();}).then(function(d){
-      document.getElementById('mmsg').textContent=d.error?('שגיאה: '+d.error):'נשמר ✓ (המנוע: '+(m||'ברירת מחדל')+')';
+      document.getElementById('mmsg').textContent=d.error?('לא נשמר: '+d.error+'. כדי לשמור צריך להגדיר סיסמת ניהול (הסוד ADMIN_PASSWORD ב-Cloudflare) ולהיכנס איתה.'):('נשמר ✓ מודל: '+st.model+' · קול: '+(st.ttsModel==='device'?'המכשיר':st.ttsVoice));
+      if(!d.error)CUR=st;
     }).catch(function(){document.getElementById('mmsg').textContent='אין חיבור כרגע.';});
+  }
+  function sec(x){return (x===undefined||x===null)?'—':(x/1000).toFixed(1);}
+  function loadMetrics(){
+    fetch(HUB+'/metrics').then(function(r){return r.json();}).then(function(d){
+      var it=(d&&d.items)||[],ok=it.filter(function(x){return x.ttft!==undefined;});
+      function avg(k){var a=ok.filter(function(x){return x[k]!==undefined;});return a.length?(a.reduce(function(s,x){return s+x[k];},0)/a.length/1000).toFixed(1):'—';}
+      var fast=ok.filter(function(x){return x.lane==='fast';}).length;
+      document.getElementById('mstats').textContent=it.length?('שיחות: '+it.length+' · במסלול המהיר: '+fast+' מתוך '+ok.length+' · ממוצע עד טקסט ראשון: '+avg('ttft')+' ש׳ · ממוצע עד תחילת השמעה: '+avg('ttfa')+' ש׳'):'עדיין אין מדידות.';
+      var h='<tr style="text-align:right;color:#aeb8c6"><th>מתי</th><th>מסלול</th><th>מודל</th><th>טקסט ראשון</th><th>סוף טקסט</th><th>תחילת השמעה</th><th>קול</th><th>מכשיר</th><th>הערה</th></tr>';
+      h+=it.map(function(x){var t=new Date(x.at);return '<tr style="border-top:1px solid #2d3644"><td>'+t.toLocaleDateString('he-IL',{day:'numeric',month:'numeric'})+' '+t.toLocaleTimeString('he-IL',{hour:'2-digit',minute:'2-digit'})+'</td><td>'+(x.lane||'—')+'</td><td>'+(x.model||'—')+(x.fallback?' (גיבוי)':'')+'</td><td>'+sec(x.ttft)+'</td><td>'+sec(x.done)+'</td><td>'+sec(x.ttfa)+'</td><td>'+(x.speech==='device'?'המכשיר':(x.voice||'—'))+'</td><td>'+(x.device==='app'?'אפליקציה':'דפדפן')+'</td><td>'+(x.err||(x.screen||''))+'</td></tr>';}).join('');
+      document.getElementById('mtab').innerHTML=h;
+    }).catch(function(){document.getElementById('mstats').textContent='אין חיבור כרגע.';});
   }
   function startCall(){
     var from=(document.getElementById('callFrom').value||'המשפחה').trim();
@@ -111,7 +173,6 @@
     .then(function(a){var c=a[0],call=a[1];
       var p=c.providers||{};
       var pills=Object.keys(p).map(function(k){return '<span class="pill '+(p[k]?'on':'offp')+'">'+k+(p[k]?' ✓':' —')+'</span>';}).join('');
-      document.getElementById('providers').innerHTML='<div style="margin-top:12px">'+pills+'</div>';
       document.getElementById('status').innerHTML='מנוע ברירת מחדל: <b>'+(c.default||'?')+'</b><br>שיחה פעילה כעת: <b>'+(call.active?('כן — '+call.from):'לא')+'</b>';
     }).catch(function(){document.getElementById('status').textContent='אין חיבור כרגע.';});
   }

@@ -42,24 +42,22 @@
   }
   function hide() { if (el) el.className = ''; }
 
-  /* ---------- speaking: natural voice through bekalut, sentence by sentence; any failure -> device voice ---------- */
-  var sabaAudio = null, sabaSeq = 0;
-  function stopCloud() { sabaSeq++; try { if (sabaAudio) { sabaAudio.pause(); sabaAudio = null; } } catch (e) { } }
-  function ttsUrl(t, p) { return HUB + '/tts?model=' + encodeURIComponent(p.cloudModel) + '&voice=' + encodeURIComponent(p.cloud) + '&text=' + encodeURIComponent(t); }
-  function cloudSpeak(t, p, cb, fail) {
-    stopCloud(); var my = sabaSeq, i = 0;
-    var parts = (t.match(/[^.!?…]+[.!?…]*/g) || [t]).map(function (x) { return x.trim(); }).filter(Boolean);
-    var auds = parts.map(function (x) { var a = new Audio(ttsUrl(x, p)); a.preload = 'auto'; return a; });
-    function next() {
-      if (my !== sabaSeq) return; if (i >= auds.length) { if (cb) cb(); return; }
-      var a = auds[i], idx = i, settled = false; i++; sabaAudio = a;
-      function bad() { if (settled || my !== sabaSeq) return; settled = true; try { a.pause(); } catch (e) { } sabaSeq++; fail(parts.slice(idx).join(' ')); }
-      a.onended = function () { if (settled) return; settled = true; next(); }; a.onerror = bad;
-      try { var pr = a.play(); if (pr && pr.catch) pr.catch(bad); } catch (e) { bad(); }
-      setTimeout(function () { if (!settled && a.currentTime === 0 && a.readyState < 3) bad(); }, 5000);
-    }
-    next();
+  /* ---------- settings from the hub (chosen in the admin panel, apply to every device) ---------- */
+  var S = {};
+  try { fetch(HUB + '/settings/get').then(function (r) { return r.json(); }).then(function (d) { S = d || {}; }).catch(function () { }); } catch (e) { }
+  function engine() { try { var l = localStorage.getItem('sabaEngine'); if (l) return l; } catch (e) { } return S.engine || 'stream'; }
+  // which natural voice to use: hub setting first, then this device's own choice, default Grok Kepler. null = device voice only
+  function voiceCfg() {
+    if (S.ttsModel === 'device') return null;
+    if (S.ttsModel && S.ttsVoice) return { cloudModel: S.ttsModel, cloud: S.ttsVoice };
+    var p = sabaVP(); return (p.cloud && p.cloudModel) ? p : null;
   }
+
+  /* ---------- speaking: sentence after sentence, one sentence fetched ahead, played in order.
+     A sentence that fails or does not start within 4 seconds -> the device voice takes over, silently. ---------- */
+  var sabaAudio = null, sabaSeq = 0, START_MS = 4000;
+  function stopCloud() { sabaSeq++; try { if (sabaAudio) { sabaAudio.pause(); sabaAudio = null; } } catch (e) { } }
+  function ttsUrl(t, p) { return HUB + '/tts?model=' + encodeURIComponent(p.cloudModel) + '&voice=' + encodeURIComponent(p.cloud) + '&text=' + encodeURIComponent(t.slice(0, 600)); }
   function deviceSpeak(t, cb) {
     var fired = false; function go() { if (fired) return; fired = true; if (cb) cb(); }
     try {
@@ -71,7 +69,34 @@
       u.onend = go; u.onerror = go; speechSynthesis.speak(u); setTimeout(go, Math.min(9000, 1700 + t.length * 95));
     } catch (e) { go(); }
   }
-  function speak(t, cb) { var p = sabaVP(); if (p.cloud && p.cloudModel && t) { cloudSpeak(t, p, cb, function (rest) { deviceSpeak(rest, cb); }); return; } deviceSpeak(t, cb); }
+  function Speaker(onFirstSound) {
+    stopCloud();
+    var q = [], auds = [], i = 0, my = sabaSeq, closed = false, playing = false, cfg = voiceCfg(), mode = cfg ? 'cloud' : 'device', doneCb = null, first = false;
+    function mark(kind) { if (!first) { first = true; if (onFirstSound) onFirstSound(kind); } }
+    function prefetch(k) { if (mode !== 'cloud' || k >= q.length || auds[k]) return; var a = new Audio(ttsUrl(q[k], cfg)); a.preload = 'auto'; try { a.load(); } catch (e) { } auds[k] = a; }
+    function pump() {
+      if (my !== sabaSeq || playing) return;
+      if (i >= q.length) { if (closed && doneCb) { var c = doneCb; doneCb = null; c(); } return; }
+      playing = true; var k = i, text = q[k];
+      function nextOk() { playing = false; i = k + 1; pump(); }
+      if (mode === 'device') { mark('device'); deviceSpeak(text, function () { if (my === sabaSeq) nextOk(); }); return; }
+      prefetch(k); prefetch(k + 1);   // exactly one sentence ahead
+      var a = auds[k], settled = false; sabaAudio = a;
+      function bad() { if (settled || my !== sabaSeq) return; settled = true; try { a.pause(); } catch (e) { } mode = 'device'; playing = false; pump(); }
+      a.onplaying = function () { mark('cloud'); };
+      a.onended = function () { if (settled || my !== sabaSeq) return; settled = true; nextOk(); };
+      a.onerror = bad;
+      try { var pr = a.play(); if (pr && pr.catch) pr.catch(bad); } catch (e) { bad(); }
+      setTimeout(function () { if (!settled && a.currentTime === 0) bad(); }, START_MS);
+    }
+    return {
+      add: function (t) { t = (t || '').trim(); if (!t || my !== sabaSeq) return; q.push(t); if (q.length - 1 <= i + 1) prefetch(q.length - 1); pump(); },
+      end: function (cb) { closed = true; doneCb = cb || null; pump(); },
+      mode: function () { return mode; }
+    };
+  }
+  function sentences(t) { return ((t || '').match(/[^.!?…\n]+[.!?…]*/g) || []).map(function (x) { return x.trim(); }).filter(Boolean); }
+  function speak(t, cb) { var sp = Speaker(); sentences(t).forEach(function (x) { sp.add(x); }); sp.end(cb); }
 
   /* ---------- listening: wait for a real pause before deciding the sentence is over ---------- */
   function meaningful(t) { return (t || '').replace(/[\s.,!?…:;״"'׳\-–]/g, '').length > 0; }
@@ -124,37 +149,99 @@
   window.onNativeSpeechError = function () { if (active && !turnDone) { try { window.AndroidSpeech.startListen(); } catch (e) { } } };
 
   /* ---------- the conversation ---------- */
+  var FALLBACK_MODEL = 'gpt-5.4-mini';
+  function getCtx() { var c = {}; try { c = opts.getContext ? opts.getContext() : {}; } catch (e) { } return c || {}; }
+  function sendMetrics(m) {
+    try {
+      var v = voiceCfg(); m.voice = v ? v.cloud : 'device'; m.ttsModel = v ? v.cloudModel : 'device'; m.device = NATIVE ? 'app' : 'web';
+      fetch(HUB + '/metrics', { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(m) }).catch(function () { });
+    } catch (e) { }
+  }
   function userSaid(text) {
     // obvious one-word commands (stop / continue / louder...) are done instantly, without waiting for the AI
     var quick = null; try { quick = opts.quick ? opts.quick(text) : null; } catch (e) { }
     if (quick) { active = false; show('speak', '', quick, text); speak(quick); setTimeout(function () { if (!active) hide(); }, 2200); return; }
-    var ep = epoch; convo.push({ role: 'user', content: text }); show('think', 'חושב…', '', text);
-    askHub().then(function (a) { if (ep !== epoch) return; reply(text, a); }).catch(function () {
+    convo.push({ role: 'user', content: text }); show('think', 'חושב…', '', text);
+    if (engine() === 'classic') { classicTurn(text); return; }
+    streamTurn(text, null, false);
+  }
+  function failTurn(text) {
+    var say = null; try { say = opts.offline ? opts.offline(text) : null; } catch (e) { }
+    active = false; show('speak', '', say || 'אין חיבור כרגע', text); speak(say || 'אין חיבור כרגע'); setTimeout(function () { if (!active) hide(); }, 2600);
+  }
+  function runAct(a) { if (a && a.action && a.action !== 'none') { try { if (opts.run) opts.run(a); } catch (e) { } } }
+  function closeTurn(a, ep) {   // after the last sentence was spoken
+    if (ep !== epoch || !active) return;
+    if (a.done !== false) { active = false; show('info', '', 'כדי לדבר שוב — לחץ על הכפתור 🎙️'); setTimeout(function () { if (!active) hide(); }, 2600); }
+    else openMic();
+  }
+
+  // ---- streaming turn: text shows while it arrives; each finished sentence is spoken at once ----
+  function streamTurn(text, modelOverride, retried) {
+    var ep = epoch, t0 = performance.now(), ctx = getCtx(), m = { screen: ctx.screen || '' }, full = '', spoken = 0, ended = false, finished = false;
+    var sp = Speaker(function (kind) { m.ttfa = Math.round(performance.now() - t0); m.speech = kind; });
+    var body = { messages: convo, context: ctx }; if (modelOverride) body.model = modelOverride;
+    function again(why) {
       if (ep !== epoch) return;
-      var say = null; try { say = opts.offline ? opts.offline(text) : null; } catch (e) { }
-      active = false; show('speak', '', say || 'אין חיבור כרגע', text); speak(say || 'אין חיבור כרגע'); setTimeout(function () { if (!active) hide(); }, 2600);
-    });
+      stopCloud();
+      if (!retried) { streamTurn(text, FALLBACK_MODEL, true); return; }   // one more try with the default model
+      m.err = String(why || 'fail').slice(0, 60); sendMetrics(m); failTurn(text);
+    }
+    function feed() {
+      var cutAt = full.indexOf('@@'), say = cutAt >= 0 ? full.slice(0, cutAt) : full, final = ended || cutAt >= 0;
+      var shown = say.replace(/@+$/, '').trim(); if (shown) show('speak', '', shown, text);
+      var rest = say.slice(spoken), rx = /[.!?…]+\s|\n/g, mm, cut = -1;
+      while ((mm = rx.exec(rest))) cut = mm.index + mm[0].length;
+      if (final) cut = rest.length;
+      if (cut > 0) { spoken += cut; sentences(rest.slice(0, cut).replace(/@+$/, '')).forEach(function (x) { sp.add(x); }); }
+    }
+    function finish() {
+      if (finished || ep !== epoch) return; finished = true;
+      var cutAt = full.indexOf('@@'), say = (cutAt >= 0 ? full.slice(0, cutAt) : full).trim(), a = { action: null, done: true };
+      if (cutAt >= 0) { try { a = JSON.parse(full.slice(cutAt + 2).trim().replace(/^`+(json)?|`+$/g, '').trim()); } catch (e) { } }
+      else if (say.charAt(0) === '{') { try { var o = JSON.parse(say); a = o; say = o.say || ''; sentences(say).forEach(function (x) { sp.add(x); }); show('speak', '', say, text); } catch (e) { } }
+      if (!say && !(a && a.action)) { again('empty'); return; }
+      m.done = Math.round(performance.now() - t0); m.chars = say.length;
+      convo.push({ role: 'assistant', content: say });
+      if (/^(search|playRabbi|goHome)$/.test(a.action || '')) {   // leaving the page: go right away, the new screen is the answer
+        active = false; sendMetrics(m); setTimeout(function () { if (ep === epoch) runAct(a); }, 700); return;
+      }
+      runAct(a);
+      sp.end(function () { sendMetrics(m); closeTurn(a, ep); });
+    }
+    fetch(HUB + '/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(function (r) {
+      if (!r.ok || !r.body) throw new Error('http ' + r.status);
+      m.lane = r.headers.get('X-BK-Lane') || ''; m.model = r.headers.get('X-Saba-Model') || ''; m.fallback = r.headers.get('X-Saba-Fallback') === '1' || !!retried;
+      var rd = r.body.getReader(), dec = new TextDecoder(), buf = '';
+      function read() {
+        return rd.read().then(function (x) {
+          if (ep !== epoch) { try { rd.cancel(); } catch (e) { } return; }
+          if (!x.done) {
+            buf += dec.decode(x.value, { stream: true }); var lines = buf.split('\n'); buf = lines.pop();
+            lines.forEach(function (l) {
+              l = l.trim(); if (l.indexOf('data:') !== 0) return; var d = l.slice(5).trim();
+              if (d === '[DONE]') { ended = true; return; }
+              try { var j = JSON.parse(d), c = j.choices && j.choices[0] && j.choices[0].delta && j.choices[0].delta.content; if (c) { if (m.ttft === undefined) m.ttft = Math.round(performance.now() - t0); full += c; } } catch (e) { }
+            });
+          } else ended = true;
+          feed();
+          if (ended) { finish(); return; }
+          return read();
+        });
+      }
+      return read();
+    }).catch(function (e) { if (finished) return; again(e && e.message); });
   }
-  function askHub() {
-    var ctx = {}; try { ctx = opts.getContext ? opts.getContext() : {}; } catch (e) { }
-    return fetch(HUB + '/brain', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: convo, context: ctx }) }).then(function (r) { return r.json(); });
-  }
-  function reply(userText, a) {
-    if (!a) { active = false; hide(); return; }
-    convo.push({ role: 'assistant', content: a.say || '' });
-    var finish = (a.done !== false), ep = epoch, nav = false;
-    show('speak', '', a.say || '', userText);
-    function act() { if (a.action && a.action !== 'none') { try { if (opts.run) opts.run(a); } catch (e) { } } }
-    // actions that leave the page run only after he heard the answer; in-page actions run at once
-    nav = /^(search|playRabbi|goHome)$/.test(a.action || '');
-    // leaving the page: the new screen is the answer, so go right away instead of waiting for speech
-    if (nav) { active = false; setTimeout(function () { if (ep === epoch) act(); }, 700); return; }
-    act();
-    speak(a.say || '', function () {
-      if (ep !== epoch || !active) return;
-      if (finish) { active = false; show('info', '', 'כדי לדבר שוב — לחץ על הכפתור 🎙️'); setTimeout(function () { if (!active) hide(); }, 2600); }
-      else openMic();
-    });
+
+  // ---- classic turn (the previous engine, kept as a way back): one JSON answer, no streaming ----
+  function classicTurn(text) {
+    var ep = epoch;
+    fetch(HUB + '/brain', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: convo, context: getCtx() }) }).then(function (r) { return r.json(); }).then(function (a) {
+      if (ep !== epoch) return; if (!a) { failTurn(text); return; }
+      convo.push({ role: 'assistant', content: a.say || '' }); show('speak', '', a.say || '', text);
+      if (/^(search|playRabbi|goHome)$/.test(a.action || '')) { active = false; setTimeout(function () { if (ep === epoch) runAct(a); }, 700); return; }
+      runAct(a); speak(a.say || '', function () { closeTurn(a, ep); });
+    }).catch(function () { if (ep === epoch) failTurn(text); });
   }
   function cancel() { stopCloud(); epoch++; active = false; listening = false; turnDone = true; clearTimers(); try { if (rec) rec.abort(); } catch (e) { } if (NATIVE) { try { window.AndroidSpeech.stopListen(); window.AndroidSpeech.stopSpeak(); } catch (e) { } } try { speechSynthesis.cancel(); } catch (e) { } hide(); }
 

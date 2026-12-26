@@ -52,6 +52,44 @@ function systemPrompt(ctx) {
 אם לא הבנת: {"say":"לא הבנתי, אפשר לחזור על זה?","action":null,"done":false}`;
 }
 
+// Streaming format: the spoken text comes first (so it can be shown and read aloud while it arrives),
+// and the action comes on a final line that starts with @@.
+function streamPrompt(ctx) {
+  const base = systemPrompt(ctx);
+  const head = base.slice(0, base.indexOf('החזר תמיד אובייקט JSON'));
+  const rules = base.slice(base.indexOf('כלל חשוב:'), base.indexOf('דוגמאות:'));
+  return head + `מבנה התשובה (חובה, בדיוק כך):
+שורה ראשונה: מה שתאמר לו בקול — טקסט רגיל בעברית, משפט אחד או שניים קצרים, בלי סימנים מיוחדים ובלי JSON.
+שורה אחרונה: @@ ומיד אחריו JSON של הפעולה: @@{"action":"<שם פעולה או null>", <ארגומנטים אם צריך>, "done":<true|false>}
+- action: הפעולה לבצע עכשיו, או null אם אתה רק מדבר או שואל.
+- done: true כשהמשימה הושלמה; false כששאלת שאלה ואתה מחכה שימשיך לדבר.
+
+` + rules + `דוגמאות:
+"תעצור" =>
+עוצר.
+@@{"action":"pause","done":true}
+
+"תחזור קצת אחורה" =>
+חוזר קצת אחורה.
+@@{"action":"seek","deltaSeconds":-15,"done":true}
+
+"אני רוצה שיעור אחר" (בזמן שיעור) =>
+להחליף לשיעור אחר?
+@@{"action":null,"done":false}
+
+"שיעור של הרב זמיר כהן" (במסך הבית) =>
+מחפש שיעורים של הרב זמיר כהן.
+@@{"action":"playRabbi","name":"זמיר כהן","done":true}
+
+"תמצא לי שיעור על אמונה" =>
+מחפש שיעורים על אמונה.
+@@{"action":"search","query":"אמונה","done":true}
+
+לא הבנת =>
+לא הבנתי, אפשר לחזור על זה?
+@@{"action":null,"done":false}`;
+}
+
 // messages: [{role:'user'|'assistant', content:'...'}]
 async function callOpenAI(key, sys, messages) {
   const r = await fetch('https://api.openai.com/v1/chat/completions', {
@@ -186,6 +224,13 @@ export class Hub {
       return reply(call ? { active: true, from: call.from, room: call.room, at: call.at } : { active: false });
     }
     if (p === '/call/end') { await this.state.storage.delete('call'); return reply({ active: false }); }
+    if (p === '/metrics/add') {
+      const list = (await this.state.storage.get('metrics')) || [];
+      list.unshift(Object.assign({ at: Date.now() }, body || {}));
+      await this.state.storage.put('metrics', list.slice(0, 100));
+      return reply({ ok: true });
+    }
+    if (p === '/metrics/list') { return reply({ items: (await this.state.storage.get('metrics')) || [] }); }
     if (p === '/settings/get') { return reply((await this.state.storage.get('settings')) || {}); }
     if (p === '/settings/set') {
       const s = (await this.state.storage.get('settings')) || {};
@@ -232,7 +277,8 @@ async function geminiTTS(key, text, voice, model) {
 const CORS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET,POST,OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type'
+  'Access-Control-Allow-Headers': 'Content-Type',
+  'Access-Control-Expose-Headers': 'X-BK-Lane, X-Saba-Model, X-Saba-Fallback, X-BK-TTS-Model'
 };
 function json(o, status) {
   return new Response(JSON.stringify(o), { status: status || 200, headers: { ...CORS, 'Content-Type': 'application/json' } });
@@ -317,7 +363,7 @@ export default {
 
     // ---- cloud voice: GET /tts?text=...&voice=Charon[&model=] -> audio/wav (cached) ----
     if (url.pathname === '/tts') {
-      const text = (url.searchParams.get('text') || '').slice(0, 400);
+      const text = (url.searchParams.get('text') || '').slice(0, 600);
       if (!text) return json({ error: 'missing text' }, 400);
       const cache = caches.default, ck = new Request(url.toString());
       const hit = await cache.match(ck); if (hit) return hit;
@@ -331,9 +377,10 @@ export default {
           method: 'POST', headers: { 'Authorization': 'Bearer ' + env.GATEWAY_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(payload)
         });
         if (!gr.ok) return json({ error: 'gateway_tts_unavailable', status: gr.status, detail: (await gr.text()).slice(0, 300) }, 502);
-        const gresp = new Response(await gr.arrayBuffer(), { headers: { ...CORS, 'Content-Type': gr.headers.get('Content-Type') || 'audio/mpeg', 'Cache-Control': 'max-age=604800' } });
-        ectx.waitUntil(cache.put(ck, gresp.clone()));
-        return gresp;
+        const hdr = { ...CORS, 'Content-Type': gr.headers.get('Content-Type') || 'audio/mpeg', 'X-BK-Lane': gr.headers.get('X-BK-Lane') || '', 'X-BK-TTS-Model': gr.headers.get('X-BK-TTS-Model') || '' };
+        const two = gr.body.tee();   // one copy plays right away, the other is kept so a repeated sentence is instant
+        ectx.waitUntil(cache.put(ck, new Response(two[1], { headers: { ...hdr, 'Cache-Control': 'max-age=604800' } })).catch(function () { }));
+        return new Response(two[0], { headers: { ...hdr, 'Cache-Control': 'no-store' } });
       }
       if (!env.GEMINI_API_KEY) return json({ error: 'no_key' }, 503);
       const t = await geminiTTS(env.GEMINI_API_KEY, text, url.searchParams.get('voice'), url.searchParams.get('model'));
@@ -349,6 +396,48 @@ export default {
       const data = await hubCall(env, url.pathname, bodyObj);
       return json(data);
     }
+
+    // ---- streaming chat through the bekalut gateway: the stream is passed on at once, never buffered ----
+    if (url.pathname === '/chat' && req.method === 'POST') {
+      if (!(env.GATEWAY_URL && env.GATEWAY_KEY)) return json({ error: 'no_gateway' }, 503);
+      const body = await req.json().catch(function () { return {}; });
+      let messages = (Array.isArray(body.messages) ? body.messages : []).slice(-12).map(function (m) {
+        return { role: m.role === 'assistant' ? 'assistant' : 'user', content: String(m.content || '').slice(0, 500) };
+      });
+      while (messages.length && messages[messages.length - 1].role !== 'user') messages.pop();
+      if (!messages.length) return json({ error: 'no_user_message' }, 400);
+      let st = {}; try { st = await hubCall(env, '/settings/get'); } catch (e) { }
+      const DEF = 'gpt-5.4-mini';
+      const want = body.model || st.model || DEF;
+      const sys = streamPrompt(body.context || {});
+      const base = env.GATEWAY_URL.replace(/\/+$/, '');
+      const call = function (m) {
+        return fetch(base + '/chat/completions', {
+          method: 'POST', headers: { 'Authorization': 'Bearer ' + env.GATEWAY_KEY, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ model: m, stream: true, max_tokens: 300, messages: [{ role: 'system', content: sys }].concat(messages) })
+        });
+      };
+      let used = want, fb = false, r = await call(want);
+      if (!r.ok && want !== DEF) { r = await call(DEF); used = DEF; fb = true; }   // one retry with the default model
+      if (!r.ok) return json({ error: 'chat_failed', status: r.status, detail: (await r.text()).slice(0, 300) }, 502);
+      return new Response(r.body, { headers: { ...CORS, 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-BK-Lane': r.headers.get('X-BK-Lane') || '', 'X-Saba-Model': used, 'X-Saba-Fallback': fb ? '1' : '0' } });
+    }
+
+    // ---- models list straight from the gateway (never hard-coded) ----
+    if (url.pathname === '/gw/models') {
+      if (!(env.GATEWAY_URL && env.GATEWAY_KEY)) return json({ error: 'no_gateway', data: [] });
+      const mr = await fetch(env.GATEWAY_URL.replace(/\/+$/, '') + '/models', { headers: { 'Authorization': 'Bearer ' + env.GATEWAY_KEY } });
+      let mj = {}; try { mj = await mr.json(); } catch (e) { }
+      return json(mj, mr.ok ? 200 : 502);
+    }
+
+    // ---- measurements: lane, time to first text, time to first sound ----
+    if (url.pathname === '/metrics' && req.method === 'POST') {
+      const b = await req.json().catch(function () { return {}; });
+      const m = {}; ['lane', 'model', 'fallback', 'ttft', 'done', 'ttfa', 'voice', 'ttsModel', 'ttsLane', 'speech', 'screen', 'device', 'chars', 'err'].forEach(function (k) { if (b[k] !== undefined) m[k] = typeof b[k] === 'string' ? b[k].slice(0, 80) : b[k]; });
+      return json(await hubCall(env, '/metrics/add', m));
+    }
+    if (url.pathname === '/metrics') { return json(await hubCall(env, '/metrics/list')); }
 
     // ---- admin settings (read open; write needs ADMIN_PASSWORD) ----
     if (url.pathname === '/settings/get') { return json(await hubCall(env, '/settings/get')); }
